@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mokuroku Ronin: The Way of MARC 21</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Kaisei+Tokumin:wght@500;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* DotGothic16 draws macrons over the wrong letter, so accented letters such as \014D come from a system font. */
+@font-face{font-family:"Macrons";src:local("MS Gothic"),local("Consolas"),local("Menlo"),local("DejaVu Sans Mono"),local("Noto Sans Mono");unicode-range:U+100-17F,U+2117}
+/* UI colors are the sprite palette (see PAL in the script). */
+:root{--k:#1a1420;--e:#3d2a28;--n:#2b2440;--i:#3d4a7a;--b:#5f7fb8;--s:#a3c4d9;--w:#f4ecd8;--c:#d9c49a;--t:#a67c4e;
+--d:#6b4430;--r:#b8322f;--R:#7a1f2b;--o:#e0703a;--y:#f2b63c;--Y:#f9e08b;--g:#4f8a4c;--G:#2c5540;--l:#9dbf5a;--m:#8a8a94;--x:#52525e;
+--px:"Press Start 2P","DotGothic16",monospace;--ink:"Kaisei Tokumin",Georgia,serif;--body:"Macrons","DotGothic16","MS Gothic",monospace}
+*{box-sizing:border-box}
+html{background:var(--k);color:var(--w);font:18px/1.45 var(--body)}
+body{margin:0;min-height:100vh}
+button,select{font:inherit;color:inherit}
+#shell{width:min(100%,960px);margin:0 auto;padding:6px}
+h1,h2,h3{font-family:var(--px);font-weight:400;line-height:1.5;margin:0;text-wrap:balance}
+h2{font-size:15px;color:var(--y)} h3{font-size:11px;color:var(--y)}
+p{margin:0}
+.win{background:var(--n);border:3px solid var(--w);box-shadow:inset 0 0 0 3px var(--k),inset 0 0 0 5px var(--c);padding:16px 18px}
+#hud{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font:10px/1.4 var(--px);padding:4px 4px 8px}
+#hud .grow{flex:1}
+.bar{display:inline-block;vertical-align:middle;width:104px;height:12px;border:2px solid var(--w);background:var(--k);margin:0 6px}
+.bar i{display:block;height:100%;background:var(--g);transition:width .25s steps(6)}
+.bar.xp i{background:var(--b)} .bar.low i{background:var(--r)}
+#stage{position:relative;width:100%;aspect-ratio:2/1;border:3px solid var(--w);border-bottom:0;overflow:hidden;background:var(--k)}
+#stage.crop{max-height:max(190px,calc(100vh - 430px))}
+#stage.small{width:min(100%,400px);margin:0 auto}
+#stage.small .plate{font-size:8px;left:4px;top:4px;padding:3px 6px}
+@media (min-width:760px){#shell.split{display:grid;grid-template-columns:400px 1fr}#shell.split>#hud,#shell.split>#panel{grid-column:1/-1}#shell.split>#stage{margin:0;grid-row:2}
+#side .card{height:100%;margin:0;display:grid;align-content:center}}
+#stage.full{max-width:max(min(100%,480px),calc((100vh - 330px)*2));margin:0 auto}
+#cv{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 100%;image-rendering:pixelated}
+#over{position:absolute;inset:0;pointer-events:none}
+#over>*{pointer-events:auto}
+.plate{position:absolute;left:10px;top:10px;background:var(--n);border:2px solid var(--w);padding:6px 10px;font:10px/1.7 var(--px);max-width:60%}
+.plate .bar{margin:0;width:150px;max-width:100%} .plate .bar i{background:var(--r)}
+.logo{position:absolute;left:0;right:0;top:8%;text-align:center;text-shadow:3px 3px 0 var(--k)}
+.logo b{display:block;font:400 clamp(30px,6vw,54px)/1.1 var(--body);color:var(--y)}
+.logo h1{font-size:clamp(14px,2.8vw,26px);margin-top:8px}
+.logo span{font-size:clamp(14px,2vw,18px)}
+.node{position:absolute;transform:translate(-50%,0);background:var(--n);border:2px solid var(--w);padding:3px 7px;font:9px/1.4 var(--px);cursor:pointer}
+.node.locked{background:var(--x);color:var(--w);border-color:var(--m)} .node.sel{background:var(--r);border-color:var(--w)}
+.btn{background:var(--i);border:3px solid var(--w);padding:8px 14px;cursor:pointer;text-align:left}
+.btn:hover:not(:disabled),.node:hover{background:var(--b)}
+.btn.red{background:var(--r)} .btn.red:hover:not(:disabled){background:var(--R)}
+.btn.sm{padding:3px 9px;border-width:2px}
+.btn:disabled{cursor:default} .btn.off{opacity:.55}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .row.top{margin-top:14px}
+.dim{color:var(--s)} .gold{color:var(--y)}
+.qhead{display:flex;gap:14px;align-items:center;font:10px/1.4 var(--px);color:var(--s);margin-bottom:8px}
+.incense{flex:1;height:6px;background:var(--k);max-width:220px;margin-left:auto}
+.incense i{display:block;height:100%;width:100%;background:var(--o)}
+/* A handscroll: washi paper between two lacquered rollers. */
+.card{position:relative;background:repeating-linear-gradient(90deg,transparent 0 46px,#d9c49a40 46px 47px),linear-gradient(90deg,var(--c),var(--w) 28px calc(100% - 28px),var(--c));color:var(--k);
+border:solid var(--c);border-width:3px 0;padding:14px 36px;margin:16px 8px;font:500 23px/1.5 var(--ink);overflow-wrap:break-word}
+.card::before,.card::after{content:"";position:absolute;top:-9px;bottom:-9px;width:14px;background:linear-gradient(var(--y) 0 5px,transparent 5px calc(100% - 5px),var(--y) calc(100% - 5px)),linear-gradient(90deg,var(--e),var(--d) 4px,var(--t) 6px,var(--d) 9px,var(--e))}
+.card::before{left:-7px}.card::after{right:-7px}
+.card.page{text-align:center;line-height:1.45}
+.card.src{line-height:1.3;padding:10px 30px}
+.card small{font-size:18px;color:var(--d)}
+/* A MARC field: lacquer tag plaque, indicator boxes, then text with vermilion subfield seals. */
+.mf{display:flex;align-items:baseline;gap:8px;font:500 23px/1.6 var(--ink);color:var(--k);text-align:left}
+.mf .tagno{background:var(--n);color:var(--w);font-weight:700;font-size:.92em;line-height:1.3;padding:2px 10px;letter-spacing:.06em;box-shadow:0 0 0 2px var(--y) inset,0 0 0 1px var(--k)}
+.mf .ind{display:flex;gap:3px;margin-right:6px}
+.mf .ind i{font-style:normal;min-width:1.35em;text-align:center;line-height:1.4;border:2px solid var(--t);color:var(--d);font-weight:700;font-size:.88em}
+.mf .txt{flex:1;min-width:0}
+.nw{white-space:nowrap}
+.val{font:700 22px/1.1 var(--ink)}
+.sc{display:inline-block;background:var(--r);color:var(--w);font:700 .78em/1.35 var(--ink);padding:0 6px 1px;margin:0 6px 0 2px;vertical-align:.08em;border-radius:3px;white-space:nowrap}
+.card mark{background:linear-gradient(transparent 12%,var(--Y) 12% 88%,transparent 88%);color:var(--k);border-bottom:3px solid var(--r);padding:0 4px}
+.mf .gap,.card .gap{background:var(--Y)!important;color:var(--R)!important;border-color:var(--r)!important;box-shadow:0 0 0 2px var(--r)}
+.sf{color:var(--R);white-space:nowrap} .dim .sf,p>.sf,.fb>div>.sf,b .sf{color:inherit} 
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.opts .btn{display:flex;gap:12px;align-items:baseline}
+.opts kbd,.key{font:10px/1 var(--px);color:var(--Y)}
+.opts .right{background:var(--G);border-color:var(--l)} .opts .wrong{background:var(--R);border-color:var(--o)}
+.opts .wrong::after{content:"your answer";margin-left:auto;font-size:15px} .opts .right::after{content:"correct";margin-left:auto;font-size:15px}
+.opts .faded{opacity:.5}
+.opts.fields{grid-template-columns:1fr} .opts.fields .btn{background:var(--w);color:var(--k);border-color:var(--t);padding:5px 12px;align-items:center} .opts.fields kbd{color:var(--R)} .opts.fields .mf{font-size:20px;flex:1}
+.opts.fields .btn:hover:not(:disabled){background:var(--Y)} .opts.fields .right{background:var(--w);border-color:var(--g);box-shadow:0 0 0 3px var(--g)} .opts.fields .wrong{background:var(--c);border-color:var(--r)}
+.tap{cursor:pointer;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left} .card .tap:hover{background:var(--Y)} .mf .tap.ind:hover i{background:var(--Y)} .mf .tagno.tap{background:var(--n)} .mf .tagno.tap:hover{background:var(--r)}
+.rec .tap{display:block;width:100%;padding:3px 6px}
+.lv{display:block;font-size:15px;color:var(--Y)} .sensei{font-family:var(--px);font-size:10px;color:var(--y);display:block;margin-bottom:6px}
+.fb{margin-top:12px;border-top:2px dashed var(--c);padding-top:10px;display:flex;gap:14px;align-items:center}
+.fb>div{flex:1} .fb b{font-weight:400;color:var(--l)} .fb.bad b{color:var(--y)}
+.build .mf{align-items:center;min-height:44px}
+.build select{background:var(--w);color:var(--R);border:2px solid var(--t);font:700 19px var(--ink);padding:2px}
+.tile{background:var(--w);color:var(--k);border:2px solid var(--t);padding:3px 12px;font:500 19px/1.4 var(--ink);cursor:pointer;text-align:left}
+.tile.code{background:var(--r);color:var(--w);border-color:var(--R);font-weight:700;border-radius:4px} .tile.punc{background:var(--Y);min-width:42px;text-align:center;font-weight:700;font-size:21px}
+.card .tile{border-color:var(--d)} .tray .tile:disabled{opacity:.25} .card .tile:disabled{opacity:1}
+.tray{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0}
+.shopgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}
+.shopgrid .btn{width:100%;margin-top:7px;padding:6px 10px;line-height:1.25}
+.shopgrid small{display:block;font-size:15px;color:var(--c)} .btn.worn{border-color:var(--y);background:var(--G)}
+.stamps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;background:var(--w);color:var(--k);padding:18px;margin:12px 0}
+.stamps>div{text-align:center;border:2px dashed var(--c);padding:10px 4px;font-size:15px;line-height:1.25}
+.seal{display:grid;place-items:center;width:84px;height:84px;margin:0 auto 8px;border:5px double var(--r);color:var(--r);font-size:48px;line-height:1;transform:rotate(-6deg)}
+.seal.none{border:3px dotted var(--c);color:var(--c);transform:none}
+.seal.big{width:120px;height:120px;font-size:72px;background:var(--w);margin:0 12px 0 4px;animation:slam .5s steps(5)}
+@keyframes slam{0%{transform:scale(2.6) rotate(12deg);opacity:0}}
+.scroll{background:var(--w);color:var(--k);border:solid var(--t);border-width:10px 0;padding:14px 18px;margin:12px 0}
+.scroll .sf{color:var(--R)!important}
+.scroll h3{color:var(--R);font-size:12px} .scroll .ex{border:solid var(--c);border-width:2px 0;padding:6px 4px;margin:8px 0}
+.scroll dl{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin:6px 0;font-size:17px}
+.scroll dt{color:var(--R)} .scroll dd{margin:0}
+.entry+.entry{border-top:2px dashed var(--c);margin-top:14px;padding-top:14px}
+.mast{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:16px;margin:4px 0}
+.pips{letter-spacing:1px;color:var(--r)} .weak{background:var(--r);color:var(--w);padding:0 6px}
+@media (max-width:620px){html{font-size:16px}.opts,.shopgrid{grid-template-columns:1fr}.win{padding:12px}.node{font-size:7px;padding:2px 4px}
+.bar{width:64px}.fb{flex-wrap:wrap}.fb>div{flex-basis:100%}.card,.mf{font-size:18px}.card{padding:12px 20px}.mf .ind{margin-right:0}#stage.crop,#stage.small{max-height:190px}.plate{font-size:8px}.plate .bar{width:110px}}
+@media (prefers-reduced-motion:reduce){.seal.big{animation:none}.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main id="shell">
+  <div id="hud" hidden></div>
+  <div id="stage"><canvas id="cv" width="320" height="160" role="img" aria-label="Game scene"></canvas><div id="over"></div></div>
+  <aside id="side"></aside>
+  <section id="panel" class="win"></section>
+</main>
+<script>
+'use strict';
+/* ==========================================================================
+   1. PALETTE AND PIXEL GRID
+   ========================================================================== */
+const PAL={k:'#1a1420',n:'#2b2440',i:'#3d4a7a',b:'#5f7fb8',s:'#a3c4d9',w:'#f4ecd8',c:'#d9c49a',t:'#a67c4e',
+  d:'#6b4430',e:'#3d2a28',r:'#b8322f',R:'#7a1f2b',o:'#e0703a',y:'#f2b63c',Y:'#f9e08b',P:'#dc8fa0',f:'#f0c49c',
+  g:'#4f8a4c',G:'#2c5540',l:'#9dbf5a',v:'#6a4a86',m:'#8a8a94',M:'#c3c7cc',x:'#52525e'};
+
+/* A grid of palette letters. Positions and sizes are multiplied by `s`, so a boss is
+   redrawn at a larger size with real pixels instead of being a stretched small sprite. */
+class Grid{
+  constructor(w,h,s=1){this.s=s;this.w=Math.ceil(w*s);this.h=Math.ceil(h*s);this.d=new Array(this.w*this.h).fill(null)}
+  at(x,y){return x<0||y<0||x>=this.w||y>=this.h?null:this.d[y*this.w+x]}
+  set(x,y,c){x=Math.round(x);y=Math.round(y);if(x>=0&&y>=0&&x<this.w&&y<this.h)this.d[y*this.w+x]=c}
+  rect(x,y,w,h,c){const s=this.s,x0=Math.round(x*s),y0=Math.round(y*s),x1=Math.round((x+w)*s),y1=Math.round((y+h)*s);
+    for(let b=y0;b<y1;b++)for(let a=x0;a<x1;a++)this.set(a,b,c)}
+  ell(cx,cy,rx,ry,c){const s=this.s;cx*=s;cy*=s;rx*=s;ry*=s;
+    for(let y=Math.floor(cy-ry);y<=cy+ry;y++)for(let x=Math.floor(cx-rx);x<=cx+rx;x++)
+      if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)this.set(x,y,c)}
+  ball(cx,cy,rx,ry,c,dark,light){this.ell(cx,cy,rx,ry,dark);this.ell(cx-rx*.1,cy-ry*.12,rx*.87,ry*.86,c);
+    if(light)this.ell(cx-rx*.3,cy-ry*.45,rx*.4,ry*.3,light)}
+  poly(pts,c){const s=this.s,p=pts.map(q=>[q[0]*s,q[1]*s]),ys=p.map(q=>q[1]);
+    for(let y=Math.floor(Math.min(...ys));y<=Math.max(...ys);y++){const xs=[];
+      p.forEach((a,i)=>{const b=p[(i+1)%p.length],yy=y+.5;if((a[1]<=yy)!==(b[1]<=yy))xs.push(a[0]+(yy-a[1])/(b[1]-a[1])*(b[0]-a[0]))});
+      xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2)for(let x=Math.round(xs[i]);x<Math.round(xs[i+1]);x++)this.set(x,y,c)}}
+  line(x0,y0,x1,y1,c,w=1){const s=this.s,n=Math.ceil(Math.hypot(x1-x0,y1-y0)*s*1.5)||1,r=Math.max(1,Math.round(w*(w>1?s:1)));
+    for(let i=0;i<=n;i++){const x=Math.round((x0+(x1-x0)*i/n)*s-(r-1)/2),y=Math.round((y0+(y1-y0)*i/n)*s-(r-1)/2);
+      for(let a=0;a<r;a++)for(let b=0;b<r;b++)this.set(x+a,y+b,c)}}
+  /* Catmull-Rom sample: fn(point,normal,t) is called n+1 times along the path. */
+  path(pts,n,fn){const P=i=>pts[Math.max(0,Math.min(pts.length-1,i))],m=pts.length-1;
+    const pt=t=>{const u=Math.min(t*m,m-1e-6),i=Math.floor(u),f=u-i;return[0,1].map(k=>{const a=P(i-1)[k],b=P(i)[k],c=P(i+1)[k],d=P(i+2)[k];
+      return .5*(2*b+(c-a)*f+(2*a-5*b+4*c-d)*f*f+(3*b-a-3*c+d)*f*f*f)})};
+    for(let i=0;i<=n;i++){const t=i/n,p=pt(t),q=pt(Math.min(1,t+.01)),o=pt(Math.max(0,t-.01)),l=Math.hypot(q[0]-o[0],q[1]-o[1])||1;
+      fn(p,[-(q[1]-o[1])/l,(q[0]-o[0])/l],t)}}
+  stamp(rows,x,y){x=Math.round(x*this.s);y=Math.round(y*this.s);rows.forEach((r,j)=>[...r].forEach((c,i)=>{if(c!=='.')this.set(x+i,y+j,c)}))}
+  outline(c='k'){const o=this.d.slice();for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++)if(!o[y*this.w+x]){
+    const q=(a,b)=>a>=0&&b>=0&&a<this.w&&b<this.h&&o[b*this.w+a];if(q(x-1,y)||q(x+1,y)||q(x,y-1)||q(x,y+1))this.d[y*this.w+x]=c}return this}
+  canvas(){const v=document.createElement('canvas');v.width=this.w;v.height=this.h;const x=v.getContext('2d');
+    this.d.forEach((c,i)=>{if(c){x.fillStyle=PAL[c];x.fillRect(i%this.w,Math.floor(i/this.w),1,1)}});return v}
+}
+
+/* ==========================================================================
+   2. SPRITES   (each takes a frame 0..2 and returns a Grid)
+   ========================================================================== */
+const HEAD=[
+'.....kk.......',
+'....kknk......',
+'.....kkk......',
+'...kkkkkkk....',
+'..knnnkkkkk...',
+'.knnkkkkkkkk..',
+'.knkkkkkkkfk..',
+'.rrrrrrrrrrr..',
+'.RrrrrrrrrrrR.',
+'.kkkkfffffff..',
+'.kkfkffkffkf..',
+'.kkffffkffkf..',
+'..kfffffffff..',
+'..ktfffffff...',
+'....tttfff....'];
+const HATS={
+ 1:['......tcc.....','.....tcccc....','....tccccwc...','..ttccccccwc..','.ttcctccctccc.','dttccctccctcccd','.dddddddddddd.'],
+ 2:['..........y..y','.........yy..y','....xxx..yy.yy','..xxmmmxx.yyy.','.xxmmxmmxxyy..','.xxmxxmxxxxx..','xxxxxxxxxxxxx.','Rrrrrrrrrrrrrr','RRR...........','rRR...........','RRR...........','rR............'],
+ 3:['.y.........yy.','.yy.......yy..','..yy.nnn.yy...','..yynniinyy...','.nniiniinnyn..','.nninniinnnn..','nnnnnnnnnnnnn.','yyyyyyyyryyyyy','nnn...........','yyn...........','nnn...........','yy............']};
+const ARMOR_LOOK=[
+ {robe:'i',shade:'n',hak:'x',pleat:'n'},
+ {robe:'i',shade:'n',hak:'d',pleat:'e',a:'t',b:'d'},
+ {robe:'n',shade:'k',hak:'n',pleat:'k',a:'r',b:'R',sode:1},
+ {robe:'R',shade:'e',hak:'R',pleat:'e',a:'y',b:'n',sode:1,cape:1}];
+const BLADE=[{len:15,a:'t',b:'c',guard:'t'},{len:17,a:'m',b:'M',guard:'x'},{len:20,a:'M',b:'w',guard:'y'},{len:24,a:'o',b:'Y',guard:'r',flame:1}];
+const CHARM_COLOR={study:'r',fortune:'y',ward:'b',insight:'g'};
+
+function heroGrid(gear,f,pose){
+  const g=new Grid(58,50),L=ARMOR_LOOK[gear.armor],W=BLADE[gear.weapon],b=pose==='idle'&&f?1:0,cx=19,atk=pose==='atk';
+  if(L.cape)g.poly([[cx-5,23+b],[cx+2,23+b],[cx-4,45],[cx-13-f,44-f],[cx-11,36]],'r');
+  // headband tails
+  if(gear.armor===0){g.line(cx-7,15+b,cx-12,14+b+f,'r',2);g.line(cx-7,16+b,cx-11,19+b-f,'R',1)}
+  // scroll case on the back: the scholar half of the scholar-ronin
+  g.line(cx-10,22+b,cx-6,36+b,'c',4);g.line(cx-11,21+b,cx-10,24+b,'r',4);g.line(cx-6,35+b,cx-5,37+b,'r',4);
+  // legs
+  const st=atk?4:0;
+  g.rect(cx-8-st,45,5,2,'f');g.rect(cx-8-st,47,6,1,'d');g.rect(cx+3+st,45,5,2,'f');g.rect(cx+3+st,47,7,1,'d');
+  g.poly([[cx-6,34],[cx+7,34],[cx+9+st,46],[cx+1,46],[cx,40],[cx-1,46],[cx-9-st,46]],L.hak);
+  g.line(cx-3,36,cx-5-st/2,45,L.pleat);g.line(cx+4,36,cx+6+st/2,45,L.pleat);g.line(cx,36,cx,41,L.pleat);
+  // back arm, torso
+  g.line(cx-4,25+b,cx+6,30+b,L.shade,5);
+  g.poly([[cx-6,22+b],[cx+6,22+b],[cx+7,35],[cx-6,35]],L.robe);g.rect(cx-6,24+b,2,10,L.shade);
+  g.line(cx-2,22+b,cx+3,29+b,'w',2);g.line(cx+5,22+b,cx+2,27+b,'w');
+  if(L.a){for(let y=0;y<9;y++)g.rect(cx-6,24+y+b,13,1,y%3===2?L.b:L.a);g.rect(cx-5,23+b,11,1,L.b);
+    for(const [x,w]of[[-7,4],[-2,4],[3,5]])for(let y=0;y<6;y++)g.rect(cx+x,34+y,w,1,y%3===2?L.b:L.a)}
+  g.rect(cx-6,32+b,13,2,L.a?'w':'R');
+  // sword
+  const hx=atk?cx+14:cx+11,hy=atk?29:31+b,ang=atk?-.12:-1,dx=Math.cos(ang),dy=Math.sin(ang);
+  g.line(hx-dx*4,hy-dy*4,hx+dx*2,hy+dy*2,'R',2);
+  g.line(hx+dx*3,hy+dy*3,hx+dx*(3+W.len),hy+dy*(3+W.len),W.a,2);
+  g.line(hx+dx*3,hy+dy*3+(atk?-1:0),hx+dx*(2+W.len),hy+dy*(2+W.len)+(atk?-1:0),W.b,1);
+  g.line(hx+dx*3-dy*2,hy+dy*3+dx*2,hx+dx*3+dy*2,hy+dy*3-dx*2,W.guard,2);
+  if(W.flame)for(let k=0;k<4;k++){const u=8+k*5+f;g.set(hx+dx*u-2+(k+f)%2*3,hy+dy*u-2,k%2?'r':'y')}
+  // front arm
+  g.line(cx+2,25+b,hx-2,hy-1,L.robe,5);g.line(hx-2,hy,hx,hy,'f',3);
+  if(L.sode){for(let y=0;y<7;y++)g.rect(cx-1,23+y+b,7,1,y%3===2?L.b:L.a)}
+  // charm on the sash
+  const ch=CHARM_COLOR[gear.charm];
+  if(ch){const q=[0,1,0][f];g.rect(cx-4,34+b,1,2,'w');g.rect(cx-6+q,36+b,5,5,ch);g.rect(cx-5+q,37+b,3,1,'w');g.rect(cx-4+q,41+b,1,2,'w')}
+  // head
+  g.stamp(HEAD.slice(gear.armor>1?3:0),cx-7,8+b+(gear.armor>1?3:0));
+  if(HATS[gear.armor])g.stamp(HATS[gear.armor],cx-7,(gear.armor===1?10:9)+b);
+  return g.outline();
+}
+
+function kitsune(f,o={}){
+  const B=o.boss,s=B?1.7:1,g=new Grid(78,58,s),[c,sh,lt]=o.col||['o','d','w'],w=[0,1.5,-1.5][f];
+  const n=B?9:o.tails||2;
+  for(let i=0;i<n;i++){
+    const a=B?(-128+i*15)*Math.PI/180:(-78+i*42)*Math.PI/180,len=B?28:23,q=w*(i%2?1:-1),ux=Math.cos(a),uy=Math.sin(a),x0=41,y0=B?40:45;
+    const pts=[[x0,y0],[x0+ux*len*.5-uy*(4+q),y0+uy*len*.5+ux*(4+q)],[x0+ux*len+uy*(2+q),y0+uy*len-ux*(2+q)]];
+    const r=t=>.7+4.2*Math.sin(Math.PI*Math.min(1,t*.92));
+    g.path(pts,46,(p,_,t)=>g.ell(p[0],p[1],r(t)+.7,r(t)+.7,'k'));
+    g.path(pts,46,(p,_,t)=>g.ell(p[0],p[1],r(t),r(t),t>.68?(B?'y':'w'):t>.2?c:sh));
+  }
+  const b=f===1?.8:0;
+  g.ball(41,45,9,8,c,sh);g.rect(35,51,12,3,c);g.rect(35,53,12,1,sh);
+  g.ball(34,38,9,12,c,sh);g.ell(28,36,5,9,lt);
+  g.rect(32,44,4,9,sh);g.rect(26,43,4,10,c);g.rect(24,51,6,3,lt);g.rect(31,51,5,3,sh);
+  // ears, head, muzzle
+  g.poly([[16,16+b],[14,3+b],[23,12+b]],c);g.poly([[17,14+b],[16,7+b],[21,12+b]],'R');
+  g.poly([[26,12+b],[33,2+b],[34,17+b]],c);g.poly([[28,13+b],[32,6+b],[32,15+b]],'R');
+  g.ball(25,21+b,10,8,c,sh);
+  g.poly([[18,17+b],[7,25+b],[8,28+b],[20,29+b]],c);g.poly([[8,27+b],[10,30+b],[24,29+b],[26,24+b],[18,25+b]],lt);
+  g.rect(6,24+b,3,2,'k');g.line(10,28+b,17,27+b,'k');
+  g.line(16,21+b,20,19+b,'k',B?1.4:2);g.set(17*s,(20+b)*s,'y');g.line(15,18+b,20,16+b,'r');
+  g.line(26,24+b,30,23+b,'r');g.line(26,26+b,30,26+b,'r');
+  if(B){ // beaded collar, gold diadem
+    for(let i=0;i<6;i++)g.ell(25+i*2.2,31+[0,2,3,3.4,3,2][i],1.2,1.2,i%2?'r':'y');
+    g.poly([[18,13+b],[20,9+b],[22,12+b],[24,7+b],[26,11+b],[28,9+b],[29,14+b]],'y');g.ell(24,11+b,1,1,'r');
+  }else g.stamp(['..gg.','.gll.','gllg.','.gg..'],22,8+b);
+  g.outline();
+  const fire=(x,y,k)=>g.stamp(k%2?['..b..','.bs..','.bsb.','bsws.','bwwsb','.bsb.']:['...b.','..sb.','.bsb.','.swsb','bswwb','.bsb.'],x,y);
+  if(B){fire(6,10+b*3,f);fire(2,38-b*3,f+1);fire(62,2+b*2,f)}
+  return g;
+}
+
+function tanuki(f,o={}){
+  const B=o.boss,s=B?1.65:1,g=new Grid(68,58,s),[c,sh]=o.col||['t','d'],b=f===1?1:0;
+  g.ball(54,46,9,6,c,sh);g.rect(52,41,3,11,'e');g.rect(58,42,3,9,'e');
+  if(B){g.poly([[20,26],[48,26],[58,50],[50,54],[16,54],[10,48]],'R');g.poly([[22,26],[46,26],[53,48],[16,48]],'r')}
+  g.ball(26,53,7,3,sh,'e');g.ball(43,53,7,3,sh,'e');
+  g.ball(34,39-b,16,15+b,c,sh);g.ell(32,41-b,11,11+b,'c');g.ell(30,39-b,8,7,'w');
+  g.line(32,45,32,48,'t');g.line(30,46.5,34,46.5,'t');
+  if(B){g.poly([[18,28],[25,27],[22,52],[12,50]],'r');g.poly([[43,27],[50,30],[56,50],[46,52]],'r');g.line(25,28,23,51,'y',1);g.line(43,28,46,51,'y',1)}
+  // head
+  g.ball(21,9+b,4.5,4.5,sh,'e');g.ball(43,9+b,4.5,4.5,sh,'e');
+  g.ball(32,18+b,14,10.5,c,sh);g.ell(32,24+b,9,4,'c');
+  g.ell(25,18+b,5,4,'e');g.ell(38,18+b,5,4,'e');
+  for(const x of[24,36]){if(f===2)g.rect(x,18,3,1,'w');else{g.rect(x,17+b,3,3,'w');g.rect(x,17+b,2,2,'k')}}
+  g.rect(29,20+b,4,2,'k');g.line(31,23+b,31,24+b,'k');g.line(27,25+b,31,24+b,'k');g.line(31,24+b,35,25+b,'k');
+  // hat or leaf
+  if(B||o.hat){g.poly([[14,12+b],[31,1+b],[49,12+b],[46,14+b],[17,14+b]],'c');g.line(14,12+b,48,12+b,'t',2);
+    g.line(31,2+b,22,12+b,'t');g.line(31,2+b,40,12+b,'t');g.line(31,2+b,31,12+b,'t')}
+  else g.stamp(['.....gg','...gglg','..glllg','.gllgg.','gllg...','.gg....'],29,3+b);
+  // ledger arm
+  g.line(46,34,52,36,sh,5);g.rect(48,30,11,13,'i');g.rect(49,31,9,11,'w');for(let y=0;y<3;y++)g.rect(51,33+y*3,5,.8,'x');
+  // coin arm
+  g.line(20,34,12,31-b,sh,5);
+  const cy=f===0?21:f===1?16:18;
+  g.ball(10,cy,5.5,5.5,'y','t');g.rect(8.6,cy-1.6,3,3,'k');
+  if(B)for(const [x,y]of[[5,55],[9,52.5],[13,55],[17,55.5],[52,55],[57,54],[61,55.5],[57,51]]){g.ell(x,y,3.2,1.9,'t');g.ell(x,y-.6,3.2,1.6,'y')}
+    return g.outline();
+}
+
+/* Straw training dummy for the tutorial. */
+function dummy(f,o={}){
+  const g=new Grid(44,52),b=f===1?1:0;
+  g.rect(19,30,5,21,'d');g.rect(13,49,17,3,'e');g.line(5,24+b,38,24+b,'d',4);
+  g.ball(22,28+b,10,12,'c','t','Y');for(const y of[22,29,36])g.rect(13,y+b,18,2,'r');
+  g.ball(22,11+b,8,8,'c','t','Y');g.rect(14,14+b,16,2,'r');g.rect(17,9+b,2,3,'k');g.rect(23,9+b,2,3,'k');
+  for(const x of[4,36]){g.rect(x,20+b,4,9,'c');g.rect(x,23+b,4,1,'r')}
+  for(const x of[16,20,24,28])g.line(22,4+b,x,-1+b,'t',1.5);
+  return g.outline();
+}
+
+function ryu(f,o={}){
+  const B=o.boss,s=B?1.75:1,g=new Grid(72,65,s),[c,sh,be]=o.col||['g','G','l'],w=[0,1.5,-1.5][f],mane=B?'y':'o';
+  const pts=[[67,8+w],[61,18],[65,31-w],[58,46],[41,53],[26,50],[25,41],[36,36],[46,31+w],[45,20],[34,17+w/2],[25,19]];
+  const R=t=>.8+5.2*Math.sin(Math.PI*Math.min(.62,t*.95)),N=150,hist=[];
+  g.path(pts,N,(p,n,t)=>{const r=R(t);
+    if(Math.round(t*N)%9===0&&t<.97)g.poly([[p[0]+n[0]*(r-1)+n[1]*2.2,p[1]+n[1]*(r-1)-n[0]*2.2],[p[0]+n[0]*(r+3.4),p[1]+n[1]*(r+3.4)],[p[0]+n[0]*(r-1)-n[1]*2.2,p[1]+n[1]*(r-1)+n[0]*2.2]],mane);
+    g.ell(p[0],p[1],r+.8,r+.8,'k');hist.push([p,n,r,t]);
+    hist.slice(-6).forEach(([p,,r])=>g.ell(p[0],p[1],r,r,sh));
+    hist.slice(-13).forEach(([p,n,r])=>g.ell(p[0]+n[0]*r*.2,p[1]+n[1]*r*.2,r*.8,r*.8,c));
+    hist.slice(-20).forEach(([p,n,r,t])=>{if(r>2)g.ell(p[0]-n[0]*r*.62,p[1]-n[1]*r*.62,r*.36,r*.36,Math.round(t*N)%6<2?sh:be)});
+  });
+  // scales
+  hist.forEach(([p,n,r],i)=>{if(i%7===0&&r>3){const x=p[0]*s,y=p[1]*s;if(g.at(Math.round(x),Math.round(y))===c){g.set(x,y,sh);g.set(x+1,y-1,sh)}}});
+  // forelegs
+  const claw=(x,y)=>{g.line(x+5,y-6,x,y,'k',6);g.line(x+5,y-6,x,y,c,4);for(const d of[-3,0,3])g.line(x-1,y+d*.4,x-4,y+d,'y',1.3)};
+  claw(34,45);claw(52,36+w/2);
+  // head
+  const hy=18+[0,1,0][f];
+  g.poly([[24,hy-9],[36,hy-13],[31,hy-6],[40,hy-5],[32,hy],[39,hy+6],[28,hy+7]],mane);
+  if(B)g.poly([[25,hy-7],[33,hy-9],[29,hy-4],[35,hy-2],[30,hy+1],[33,hy+5],[27,hy+5]],'o');
+  for(const d of[0,5]){g.line(22+d,hy-7,27+d,hy-15,'k',3.4);g.line(22+d,hy-7,27+d,hy-15,B?'Y':'c',2);g.line(26+d,hy-12,30+d,hy-13,B?'Y':'c',1.5)}
+  g.ball(23,hy,8.5,7,c,sh);
+  g.poly([[20,hy-5],[7,hy-3],[4,hy-1],[4,hy+3],[20,hy+4]],c);g.poly([[4,hy+1],[4,hy+3],[20,hy+4],[20,hy+2]],sh);
+  g.ell(6,hy-2,2.2,2,c);g.rect(5,hy-2,1.2,1.2,'k');
+  g.poly([[8,hy+6],[20,hy+9],[24,hy+5],[19,hy+4]],sh);g.poly([[7,hy+4],[19,hy+4],[17,hy+7],[8,hy+6]],'R');g.line(8,hy+5.5,14,hy+5,'P',1.2);
+  for(const x of[6,10,14])g.poly([[x,hy+3],[x+2.4,hy+3],[x+1.2,hy+6]],'w');
+  g.ell(18.5,hy-3,2.4,2.2,'k');g.ell(18,hy-3,1.8,1.5,'Y');g.rect(17.2,hy-3.6,1,1.8,'k');g.line(15,hy-6.5,21,hy-5,sh,2);
+  g.ell(25,hy+3,2,1.5,be);
+  // whiskers
+  const wc=B?'Y':'y';
+  g.path([[6,hy],[1,hy+5+w],[3,hy+13],[1,hy+18-w]],40,p=>g.set(p[0]*s,p[1]*s,wc));
+  g.path([[9,hy-3],[4,hy-10],[8,hy-15+w]],30,p=>g.set(p[0]*s,p[1]*s,wc));
+  if(B){g.ball(14,46+w/2,6.5,6.5,'s','b','w');for(const [x,y,r]of[[10,57,7],[24,58,9],[41,59,10],[58,58,8],[66,59,5]]){g.ell(x+w/2,y,r,r*.5,'s');g.ell(x+w/2,y-1,r*.8,r*.35,'w')}}
+  return g.outline();
+}
+
+/* ==========================================================================
+   3. BACKGROUNDS   (320x160, drawn once into an offscreen canvas)
+   ========================================================================== */
+const W=320,H=160,GROUND=150;
+let seed=1;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function layer(fn){const v=document.createElement('canvas');v.width=W;v.height=H;const x=v.getContext('2d');seed=77;
+  const R=(a,b,w,h,c)=>{x.fillStyle=PAL[c];x.fillRect(Math.round(a),Math.round(b),Math.round(w),Math.round(h))};fn(R);return v}
+function sky(R,cols,h){const bh=h/cols.length;cols.forEach((c,i)=>{R(0,i*bh,W,bh+1,c);
+  if(i)for(let y=0;y<6;y++)for(let x=0;x<W;x++)if((x+y*2)%(y<2?2:y<4?4:6)===0)R(x,i*bh+y,1,1,cols[i-1])})}
+function disc(R,cx,cy,r,c){for(let y=-r;y<=r;y++){const w=Math.floor(Math.sqrt(r*r-y*y));R(cx-w,cy+y,w*2+1,1,c)}}
+function hills(R,base,amp,c,ph){for(let x=0;x<W;x++){const h=Math.round(base+Math.sin(x/37+ph)*amp+Math.sin(x/13+ph*3)*amp*.35);R(x,h,1,H-h,c)}}
+function peak(R,cx,top,w,c,dark,snow){for(let y=top;y<H;y++){const hw=(y-top)/(H-top)*w+2,j=Math.round(Math.sin(y*.9)*2);R(cx-hw,y,hw*2,1,c);R(cx+j,y,hw-j,1,dark);
+  if(snow&&y<top+snow){R(cx-hw,y,hw+j,1,'w');R(cx+j,y,hw-j,1,'s')}else if(snow&&y<top+snow+6)for(let k=-hw;k<hw;k+=7)R(cx+k,y,Math.max(0,top+snow+6-y)/2+1,1,k<0?'w':'s')}}
+function torii(R,x,y,s){const w=30*s,h=34*s,p=Math.max(2,3*s);R(x-w/2,y-h,p,h,'r');R(x+w/2-p,y-h,p,h,'r');R(x-w/2+p-1,y-h,1,h,'R');R(x+w/2-1,y-h,1,h,'R');
+  R(x-w/2-4*s,y-h+8*s,w+8*s,p*.8,'R');R(x-w/2-7*s,y-h-2*s,w+14*s,p,'r');R(x-w/2-8*s,y-h-4*s,w+16*s,Math.max(1,2*s),'k');
+  R(x-w/2-10*s,y-h-5*s,4*s,Math.max(1,2*s),'k');R(x+w/2+6*s,y-h-5*s,4*s,Math.max(1,2*s),'k');R(x-2*s,y-h,4*s,8*s,'R');R(x-w/2-1,y-3*s,p+2,3*s,'k');R(x+w/2-p-1,y-3*s,p+2,3*s,'k')}
+function bamboo(R,x,w,c,hi,leaf){R(x,0,w,H,c);R(x,0,1,H,hi);const off=Math.floor(rnd()*18);for(let y=off;y<H;y+=19){R(x-1,y,w+2,1,hi);R(x,y+1,w,1,'G')}
+  if(leaf)for(let i=0;i<6;i++){const y=rnd()*80,d=rnd()<.5?-1:1;for(let k=0;k<9;k++)R(x+w/2+d*k,y+k*.6,2,k>1&&k<6?2:1,k%3?leaf:'g')}}
+function lantern(R,x,y,s=1){R(x,y-4*s,1,4*s,'k');R(x-2*s,y,5*s,1,'k');R(x-3*s,y+1,7*s,6*s,'o');R(x-2*s,y+1,3*s,6*s,'y');R(x-1,y+2,2,4*s,'Y');R(x-2*s,y+1+6*s,5*s,1,'k')}
+function castle(R,cx,y,s){const roof=(w,yy)=>{for(let k=0;k<6*s;k++)R(cx-w/2+k*1.1,yy-k,w-k*2.2,1,k%2?'n':'i');R(cx-w/2-2*s,yy-2*s,3*s,2*s,'n');R(cx+w/2-s,yy-2*s,3*s,2*s,'n');R(cx-w/2,yy+1,w,1,'k')};
+  for(let k=0;k<18*s;k++){const w=(58+k*.9/s)*s;R(cx-w/2,y-18*s+k,w,1,k%4===3?'x':'m');for(let q=0;q<w;q+=9)if((q+k*3)%7<2)R(cx-w/2+q,y-18*s+k,2,1,'x')}
+  let yy=y-18*s;for(const [w,h]of[[52,13],[38,12],[24,11]]){R(cx-w*s/2,yy-h*s,w*s,h*s+2,'w');R(cx+w*s*.2,yy-h*s,w*s*.3,h*s+2,'c');
+    for(let q=-w/2+4;q<w/2-4;q+=8)R(cx+q*s,yy-h*s*.6,3*s,3*s,'n');yy-=h*s;roof((w+14)*s,yy);yy-=4*s}
+  R(cx-9*s,yy-3*s,18*s,2*s,'n');R(cx-9*s,yy-6*s,2*s,4*s,'y');R(cx+7*s,yy-6*s,2*s,4*s,'y')}
+function pine(R,x,y,s){for(let k=0;k<44*s;k++)R(x+Math.sin(k/9)*4*s,y-k,4*s-k*.05,1,k%5?'d':'e');
+  for(const [dx,dy,w]of[[-12,-28,26],[10,-36,24],[-6,-44,28],[4,-52,18]]){for(let k=0;k<6*s;k++){const ww=(w*s)*Math.sin((k+1.5)/(6*s+2)*Math.PI);R(x+dx*s-ww/2,y+dy*s-k,ww,1,k>3*s?'g':'G')}}}
+function stall(R,x,y,w,c){R(x,y-34,w,34,'d');R(x+2,y-24,w-4,24,'e');R(x-4,y-38,w+8,3,'n');R(x-2,y-41,w+4,3,'i');R(x+2,y-44,w-4,3,'n');
+  const n=4,p=(w-4)/n;for(let i=0;i<n;i++){R(x+2+i*p,y-34,p-1,13,c);R(x+2+i*p+p/2-1.5,y-30,3,3,'w')}
+  R(x,y-8,w,8,'t');R(x,y-8,w,1,'c');for(let i=0;i<4;i++)R(x+4+i*p,y-12,5,4,['r','y','s','l'][i])}
+function ground(R,y,c,d,hi){R(0,y,W,H-y,c);for(let i=0;i<120;i++){const q=y+2+rnd()*(H-y-2);R(rnd()*W,q,3+rnd()*9,1,rnd()<.5?d:hi)}R(0,y,W,1,hi)}
+
+const BG={};
+const BGDEF={
+ title:R=>{sky(R,['k','n','i','v','P'],120);for(let i=0;i<60;i++)R(rnd()*W,rnd()*70,1,1,rnd()<.4?'w':'s');disc(R,44,44,26,'Y');disc(R,42,42,23,'w');
+   peak(R,160,76,150,'i','n',16);hills(R,124,6,'n',1);castle(R,262,140,.9);torii(R,66,150,1.5);ground(R,146,'e','k','d');for(const x of[8,24,112,296])pine(R,x,150,x>100?.7:1)},
+ inari:R=>{sky(R,['n','i','v','P'],110);disc(R,206,34,20,'Y');disc(R,204,33,18,'w');hills(R,92,9,'i',2);hills(R,104,5,'n',4);
+   for(let i=0;i<34;i++)bamboo(R,rnd()*W,2,'G','G',null);
+   R(0,120,W,40,'G');for(let y=118;y<H;y++){const hw=8+(y-118)*3.2;R(160-hw,y,hw*2,1,y%4?'t':'d')}
+   for(const [y,s]of[[121,.55],[126,.8],[134,1.15],[146,1.7]])torii(R,160,y,s);
+   for(const [x,w]of[[6,6],[22,4],[41,5],[262,4],[283,6],[304,5],[316,4]])bamboo(R,x,w,'g','l','l');
+   ground(R,146,'d','e','t');for(let i=0;i<50;i++)R(rnd()*W,145+rnd()*3,2,2,rnd()<.5?'g':'G');
+   for(const x of[96,224]){R(x-5,118,10,3,'x');R(x-4,121,8,8,'m');R(x-2,123,4,4,'y');R(x-6,129,12,2,'x');R(x-2,131,4,12,'m');R(x-5,143,10,4,'x')}},
+ town:R=>{sky(R,['v','P','o','y'],110);disc(R,86,78,16,'Y');hills(R,98,8,'v',.6);hills(R,110,4,'n',3);castle(R,176,120,1.15);
+   R(0,118,W,30,'e');for(let x=0;x<W;x+=26){R(x-2,112,28,4,'n');R(x,109,24,3,'i')}
+   stall(R,14,148,58,'r');stall(R,86,146,46,'i');stall(R,196,146,46,'G');stall(R,254,148,58,'r');
+   ground(R,146,'t','d','c');for(let x=0;x<W;x++)R(x,90+Math.abs((x%80)-40)*-.12+5,1,1,'k');for(let x=20;x<W;x+=40)lantern(R,x,96,1)},
+ falls:R=>{sky(R,['b','s','s','w'],110);peak(R,60,26,95,'b','i',18);peak(R,272,18,105,'b','i',22);hills(R,96,8,'s',1.2);peak(R,118,58,120,'m','x',0);peak(R,212,50,110,'m','x',0);
+   R(128,70,74,70,'m');R(134,64,62,8,'m');for(let i=0;i<70;i++)R(128+rnd()*68,68+rnd()*58,4+rnd()*6,1,'x');R(132,62,66,3,'G');R(138,60,50,2,'g');R(150,66,30,90,'s');for(let i=0;i<40;i++)R(150+rnd()*29,66+rnd()*60,1,6+rnd()*14,'w');R(147,64,4,70,'x');R(179,64,4,70,'x');
+   R(0,126,W,34,'b');for(let i=0;i<90;i++)R(rnd()*W,128+rnd()*18,4+rnd()*12,1,rnd()<.6?'s':'w');torii(R,165,134,.9);
+   pine(R,20,150,1.25);pine(R,300,150,1.1);ground(R,147,'x','n','m');for(let i=0;i<60;i++)R(rnd()*W,146+rnd()*4,3,2,rnd()<.5?'G':'g')},
+ shop:R=>{R(0,0,W,H,'d');for(let x=0;x<W;x+=20){R(x,0,1,120,'e');for(let y=0;y<120;y+=31)R(x+6,y+x%17,5,1,'e')}R(0,10,W,6,'e');R(0,16,W,1,'t');
+   for(let i=0;i<4;i++){const y=32+i*14;R(22,y,60,2,'M');R(22,y+2,60,1,'m');R(14,y-1,9,4,'R');R(23,y-2,2,6,'y')}
+   R(96,20,2,100,'e');R(226,20,2,100,'e');R(100,24,124,3,'r');for(let i=0;i<5;i++){R(104+i*24,27,20,16,i%2?'R':'r');R(112+i*24,32,5,5,'w')}
+   torii(R,274,120,2.1);R(262,92,24,28,'e');R(266,96,16,24,'c');R(270,100,8,14,'r');
+   R(22,96,40,26,'x');R(26,100,32,20,'k');R(30,106,24,14,'r');R(34,110,16,10,'o');R(38,114,8,6,'Y');R(66,112,22,5,'m');R(72,117,10,12,'x');
+   ground(R,124,'t','d','c');for(let x=0;x<W;x+=40)R(x,124,1,36,'d');lantern(R,118,52,2);lantern(R,206,52,2)},
+ dojo:R=>{R(0,0,W,H,'c');R(0,0,W,14,'d');R(0,14,W,3,'e');
+   for(let x=6;x<W;x+=78){R(x,24,70,92,'w');for(let k=0;k<=70;k+=14)R(x+k,24,2,92,'d');for(let y=24;y<=116;y+=18)R(x,y,71,2,'d')}
+   for(let x=0;x<W;x+=78)R(x-1,17,6,103,'e');
+   R(148,28,28,78,'e');R(150,32,24,70,'w');R(154,38,16,52,'Y');disc(R,162,64,7,'k');disc(R,162,64,4,'Y');R(164,92,6,6,'r');
+   R(0,116,W,5,'e');R(0,121,W,40,'t');for(let y=121;y<H;y+=8){R(0,y,W,1,'d');for(let x=(y%16)*5;x<W;x+=80)R(x,y,1,8,'d')}lantern(R,40,40,2);lantern(R,282,40,2)},
+ map:R=>{R(0,0,W,H,'b');for(let i=0;i<90;i++){const x=rnd()*W,y=rnd()*H;R(x,y,5,1,'s');R(x+5,y+1,3,1,'s')}
+   for(let y=0;y<H;y++){const l=12+Math.sin(y/11)*6+Math.sin(y/5)*2+Math.max(0,20-y)*1.4+Math.max(0,y-140)*1.5,r=308+Math.sin(y/9+2)*6-Math.max(0,18-y)*1.5-Math.max(0,y-138)*2;R(l-2,y,r-l+4,1,'w');R(l,y,r-l,1,'Y');R(l+3,y,r-l-6,1,'l')}
+   for(let i=0;i<500;i++)R(30+rnd()*256,14+rnd()*130,2,1,rnd()<.5?'g':'c');
+   for(let x=165;x<300;x++){const y=118+Math.sin(x/14)*7-(x-165)*.2;R(x,y,2,4,'b');R(x,y+1,1,1,'s')}
+   for(const [x,y,h]of[[60,52,20],[78,48,26],[120,30,18],[186,30,28],[206,36,20],[236,26,24],[290,62,18]])for(let k=0;k<h;k++){R(x-k*.7,y-h+k,k*.7,1,k<h*.3?'w':'m');R(x,y-h+k,k*.7,1,k<h*.3?'s':'x')}
+   for(let i=0;i<36;i++){const x=26+rnd()*262,y=60+rnd()*80;R(x-2,y-5,5,5,'G');R(x-1,y-7,3,2,'g');R(x,y,1,2,'d')}
+   for(let i=0;i+1<AREAS.length;i++){const a=AREAS[i].pos,b=AREAS[i+1].pos,n=Math.hypot(b[0]-a[0],b[1]-a[1])/5;for(let k=0;k<n;k++)R(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n,2,2,'d')}}
+};
+const bg=k=>BG[k]||(BG[k]=layer(BGDEF[k]));
+
+/* ==========================================================================
+   4. WORLD DATA: areas, gear
+   To add an area: give it a `foe` sprite, `bg`, stats and tags (copy a finished one),
+   add a map ICON and CODEX entries for its tags, then add questions with the helpers
+   in section 5 under its id. Areas without `foe` show as sealed.
+   ========================================================================== */
+const AREAS=[
+ {id:'a1',pos:[44,122],label:'1XX',kanji:'狐',name:'Inari Bamboo Grove',family:'Kitsune',what:'Main entries',tags:['100','110','111','130'],bg:'inari',foe:kitsune,bossCol:['w','s','w'],
+  foes:[{n:'Name-Thief Kitsune'},{n:'Moonlit Kitsune',col:['w','s','Y'],tails:3},{n:'Ink Kitsune',col:['x','n','M'],tails:2}],boss:'Kyubi, Fox of Nine Names',
+  hp:66,atk:7,xp:24,mon:16,bhp:190,batk:10,bxp:80,bmon:70,
+  intro:'The kitsune change names as easily as faces. Decide who or what is chiefly responsible for a work, and name them correctly.'},
+ {id:'a2',pos:[104,134],label:'25X-26X',kanji:'狸',name:'Castle Town Market',family:'Tanuki',what:'Edition and publication',tags:['250','264'],bg:'town',foe:tanuki,
+  foes:[{n:'Tanuki Bookseller'},{n:'Straw-Hat Tanuki',hat:1},{n:'Night-Market Tanuki',col:['m','x']}],boss:'Danzaburo, Merchant Lord',
+  hp:110,atk:11,xp:36,mon:24,bhp:300,batk:14,bxp:120,bmon:110,
+  intro:'The tanuki sell every book twice and lie about who printed it. Learn editions, and who produced, published, distributed or printed a thing.'},
+ {id:'a3',pos:[150,98],label:'245',kanji:'龍',name:'Dragon Gate Falls',family:'Ryu',what:'Title statement',tags:['245','246'],bg:'falls',foe:ryu,bossCol:['r','R','Y'],mix:['100','250','264'],
+  foes:[{n:'River Ryu Hatchling'},{n:'Frost Ryu',col:['b','i','s']},{n:'Dusk Ryu',col:['v','n','P']}],boss:'Ryu, the Title Dragon',
+  hp:150,atk:14,xp:50,mon:32,bhp:430,batk:18,bxp:200,bmon:180,
+  intro:'The dragon guards field 245, the heart of every record. Mind the two indicators and the marks that come before $b and $c.'},
+ {id:'a4',pos:[98,66],label:'300',kanji:'壁',name:'Wall Road',family:'Nurikabe',what:'Physical description'},
+ {id:'a5',pos:[152,50],label:'490/8XX',kanji:'蛇',name:'Serpent Marsh',family:'Orochi',what:'Series'},
+ {id:'a6',pos:[204,70],label:'5XX',kanji:'霊',name:'Lantern Graveyard',family:'Yurei',what:'Notes'},
+ {id:'a7',pos:[256,42],label:'6XX',kanji:'天',name:'Tengu Peak',family:'Tengu',what:'Subject access'},
+ {id:'a8',pos:[276,90],label:'7XX',kanji:'鬼',name:'Oni Gate',family:'Oni',what:'Added entries'},
+ {id:'a9',pos:[222,132],label:'0XX',kanji:'器',name:'Abandoned Scriptorium',family:'Tsukumogami',what:'ISBN and call numbers'}];
+const SHOP={
+ weapon:[{n:'Bokuto',d:'Attack +0. A wooden practice sword.',v:0,c:0},{n:'Uchigatana',d:'Attack +5. Honest steel.',v:5,c:60},{n:'Tachi',d:'Attack +11. A cavalry blade.',v:11,c:170},{n:'Dragonfire Nodachi',d:'Attack +18. It smolders.',v:18,c:360}],
+ armor:[{n:'Traveler\'s robe',d:'Defense +0. Dusty but comfortable.',v:0,c:0},{n:'Ashigaru armor',d:'Defense +3. With a straw hat.',v:3,c:60},{n:'Samurai armor',d:'Defense +6. With a crescent helm.',v:6,c:170},{n:'Dragon armor',d:'Defense +10. Gold, with a cape.',v:10,c:360}],
+ charm:[{id:'study',n:'Scholar\'s omamori',d:'Earn 25% more XP.',c:50},{id:'fortune',n:'Fortune omamori',d:'Earn 30% more mon.',c:50},{id:'ward',n:'Warding omamori',d:'Blocks the first hit in each battle.',c:90},{id:'insight',n:'Insight omamori',d:'Removes one wrong choice.',c:140}]};
+
+/* ==========================================================================
+   5. MARC REFERENCE AND QUESTIONS
+   parts = [subfield code, text, punctuation that follows]
+   ========================================================================== */
+const TAGNAME={'020':'ISBN','100':'Main entry, personal name','110':'Main entry, corporate name','111':'Main entry, meeting name','130':'Main entry, uniform title','245':'Title statement','246':'Varying form of title','250':'Edition statement','264':'Production, publication, etc.','300':'Physical description','490':'Series statement','500':'General note'};
+const SUBNAME={
+ '100':{a:'Personal name',b:'Numeration',c:'Titles and other words',d:'Dates',e:'Relator term',q:'Fuller form of name'},
+ '110':{a:'Corporate or jurisdiction name',b:'Subordinate unit',e:'Relator term',d:'Date of meeting'},
+ '111':{a:'Meeting name',n:'Number',d:'Date',c:'Location'},
+ '130':{a:'Uniform title',l:'Language',p:'Name of part',f:'Date of work'},
+ '245':{a:'Title proper',b:'Remainder of title',c:'Statement of responsibility',n:'Number of part',p:'Name of part'},
+ '250':{a:'Edition statement',b:'Remainder of edition statement',3:'Materials specified'},
+ '264':{a:'Place',b:'Name of publisher, etc.',c:'Date',3:'Materials specified'}};
+const INDNAME={'100:1':{0:'Forename',1:'Surname',3:'Family name'},'110:1':{0:'Inverted name',1:'Jurisdiction name',2:'Name in direct order'},'111:1':{0:'Inverted name',1:'Jurisdiction name',2:'Name in direct order'},
+ '245:1':{0:'No title added entry',1:'Title added entry'},'264:2':{0:'Production',1:'Publication',2:'Distribution',3:'Manufacture',4:'Copyright notice date'},
+ '264:1':{'_':'Not applicable, or earliest',2:'Intervening',3:'Current or latest'}};
+const CODEX={
+ '100':{say:'The person or family chiefly responsible for the work.',ind:[['First','0 forename, 1 surname, 3 family name'],['Second','blank']],ex:['1_',[['a','Lewis, C. S.',''],['q','(Clive Staples)',','],['d','1898-1963',','],['e','author','.']]]},
+ '110':{say:'An organization or government body chiefly responsible for the work.',ind:[['First','1 jurisdiction (a place that governs), 2 name in direct order'],['Second','blank']],ex:['1_',[['a','United States','.'],['b','Environmental Protection Agency','.']]]},
+ '111':{say:'A conference, expedition or other named event.',ind:[['First','2 name in direct order (almost always)'],['Second','blank']],ex:['2_',[['a','Olympic Games',''],['n','(18th',':'],['d','1964',':'],['c','Tokyo, Japan)','']]]},
+ '130':{say:'A uniform title used when no person or body is the main entry, such as a sacred text or anonymous classic.',ind:[['First','nonfiling characters (usually 0)'],['Second','blank']],ex:['0_',[['a','Bible','.'],['p','Genesis','.'],['l','English','.']]]},
+ '250':{say:'Which edition this is. Both indicators are blank in ordinary records.',ind:[['Both','blank']],ex:['__',[['a','Third edition','/'],['b','revised by K. Tanaka','.']]]},
+ '264':{say:'Who made the thing available, where and when. It replaced 260 in RDA records.',ind:[['First','blank, unless the publisher changed over time (2 intervening, 3 current)'],['Second','0 production, 1 publication, 2 distribution, 3 manufacture, 4 copyright date']],ex:['_1',[['a','Boston',':'],['b','Houghton Mifflin',','],['c','1962','.']]]},
+ '245':{say:'The title and statement of responsibility, transcribed from the item. A colon comes before a subtitle in $b; a slash comes before $c.',ind:[['First','0 no 1XX in the record, 1 there is a 1XX'],['Second','nonfiling characters: count the initial article plus its space (A 2, An 3, The 4)']],ex:['12',[['a','A brief history of time',':'],['b','from the big bang to black holes','/'],['c','Stephen W. Hawking','.']]]},
+ '246':{say:'Another form of the title that people might search: cover, spine or parallel title, or the second half of an alternative title.',ind:[['First','note and added entry control, often 1 or 3'],['Second','type of title, such as 4 cover title or 8 spine title']],ex:['14',[['a','Genji','']]]}};
+
+/* Books used to generate questions. m = field 100, t = field 245, p = field 264, ed = field 250. */
+const BOOKS=[
+ {k:'silent',m:['1_',[['a','Carson, Rachel',','],['d','1907-1964',','],['e','author','.']]],t:['10',[['a','Silent spring','/'],['c','Rachel Carson ; drawings by Lois and Louis Darling','.']]],p:[['a','Boston',':'],['b','Houghton Mifflin',','],['c','1962','.']]},
+ {k:'hobbit',m:1,t:['14',[['a','The hobbit, or, There and back again','/'],['c','by J.R.R. Tolkien','.']]],p:[['a','London',':'],['b','George Allen & Unwin',','],['c','1937','.']],tip:'An alternative title ("or, ...") stays in $a.'},
+ {k:'time',m:1,t:['12',[['a','A brief history of time',':'],['b','from the big bang to black holes','/'],['c','Stephen W. Hawking ; introduction by Carl Sagan','.']]],p:[['a','New York',':'],['b','Bantam Books',','],['c','1988','.']]},
+ {k:'truth',m:1,t:['13',[['a','An inconvenient truth',':'],['b','the planetary emergency of global warming and what we can do about it','/'],['c','Al Gore','.']]],p:[['a','Emmaus, Pa.',':'],['b','Rodale',','],['c','2006','.']]},
+ {k:'genji',m:1,t:['14',[['a','The tale of Genji','/'],['c','Murasaki Shikibu ; translated by Royall Tyler','.']]],p:[['a','New York',':'],['b','Viking',','],['c','2001','.']]},
+ {k:'tea',m:1,t:['14',[['a','The book of tea','/'],['c','by Okakura-Kakuzo','.']]],p:[['a','New York',':'],['b','Fox, Duffield & Company',','],['c','1906','.']]},
+ {k:'earthsea',m:1,t:['12',[['a','A wizard of Earthsea','/'],['c','Ursula K. Le Guin','.']]],p:[['a','Berkeley, California',':'],['b','Parnassus Press',','],['c','1968','.']]},
+ {k:'beloved',m:1,t:['10',[['a','Beloved',':'],['b','a novel','/'],['c','by Toni Morrison','.']]],p:[['a','New York',':'],['b','Alfred A. Knopf',','],['c','1987','.']]},
+ {k:'chicago',t:['04',[['a','The Chicago manual of style','.']]],ed:'Sixteenth edition',p:[['a','Chicago',':'],['b','The University of Chicago Press',','],['c','2010','.']]},
+ {k:'norton',t:['04',[['a','The Norton anthology of English literature','/'],['c','M.H. Abrams, general editor','.']]],p:[['a','New York',':'],['b','W.W. Norton & Company',','],['c','1962','.']]},
+ {k:'yokai',m:1,t:['14',[['a','The book of yōkai',':'],['b','mysterious creatures of Japanese folklore','/'],['c','Michael Dylan Foster','.']]],p:[['a','Oakland, California',':'],['b','University of California Press',','],['c','2015','.']]},
+ {k:'rings',m:1,t:['14',[['a','The book of five rings','/'],['c','Miyamoto Musashi ; translated by Thomas Cleary','.']]],p:[['a','Boston',':'],['b','Shambhala',','],['c','1993','.']]},
+ {k:'alibi',m:1,t:['10',[['a','"A" is for alibi',':'],['b','a Kinsey Millhone mystery','/'],['c','Sue Grafton','.']]],p:[['a','New York',':'],['b','Holt, Rinehart, and Winston',','],['c','1982','.']]},
+ {k:'norwood',m:1,t:['10',[['a','Norwegian wood','/'],['c','Haruki Murakami ; translated by Jay Rubin','.']]],p:[['a','New York',':'],['b','Vintage International',','],['c','2000','.']]},
+ {k:'artist',m:1,t:['13',[['a','An artist of the floating world','/'],['c','Kazuo Ishiguro','.']]],p:[['a','London',':'],['b','Faber and Faber',','],['c','1986','.']]},
+ {k:'zen',m:1,t:['10',[['a','Zen and the art of motorcycle maintenance',':'],['b','an inquiry into values','/'],['c','Robert M. Pirsig','.']]],p:[['a','New York',':'],['b','Morrow',','],['c','1974','.']]}];
+
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const pj=p=>!p[2]?p[1]:':;/='.includes(p[2])?p[1]+' '+p[2]:p[1]+p[2];
+const tint=h=>h.replace(/\$([a-z0-9])/g,'<span class="sf">$$$1</span>');
+const sfs=s=>tint(esc(s));
+const code=c=>`<span class="sc">$${c}</span>`;
+/* Shell shared by every MARC field on screen: tag plaque, indicator boxes, text. */
+const mf=(tag,inds,txt,gap)=>`<span class="mf"><span class="tagno${gap?' gap':''}">${tag}</span><span class="ind">${inds}</span><span class="txt">${txt}</span></span>`;
+/* Render a field. o.gap: 'tag' | 'i1' | 'i2' | 'ii'; o.hl: part index to mark; o.plain: hide subfield codes */
+function field(tag,ind,parts,o={}){
+  const i=[...ind],box=(v,g)=>`<i${g?' class="gap"':''}>${g?'?':v}</i>`;
+  return mf(o.gap==='tag'?'???':tag,box(i[0],o.gap==='i1'||o.gap==='ii')+box(i[1],o.gap==='i2'||o.gap==='ii'),parts.map((p,x)=>{
+    const tail=pj(p).slice(p[1].length);
+    if(!o.plain&&o.hl!==x){const w=pj(p).split(' ');return `<span class="nw">${code(p[0])}${esc(w[0])}</span>${w.length>1?' '+esc(w.slice(1).join(' ')):''}`} // a seal never ends a line
+    return (o.plain?'':code(p[0]))+(o.hl===x?`<mark>${esc(p[1])}</mark>`:esc(p[1]))+tail}).join(' '),o.gap==='tag');
+}
+const card=(h,c='')=>`<div class="card ${c}">${h}</div>`;
+function page(bk,hl){
+  const ln=(k,h)=>hl===k?`<mark>${h}</mark>`:h,t=bk.t[1],get=c=>(t.find(p=>p[0]===c)||[])[1],b=get('b'),cc=get('c');
+  return card([ln('t',esc(get('a')+(b?': '+b:''))),cc&&`<small>${ln('m',esc(cc))}</small>`,bk.ed&&`<small>${ln('ed',esc(bk.ed))}</small>`,`<small>${ln('p',esc(bk.p[0][1]+', '+bk.p[1][1]+', '+bk.p[2][1]))}</small>`].filter(Boolean).join('<br>'),'page');
+}
+
+const ITEMS=[],BUILDS=[];
+/* q: {tag, type:'tag'|'ind'|'sub', k:unique key, ask, card, opts:[values], ans, why, name:v=>label} */
+function addQ(area,q){ITEMS.push({...q,area,skill:q.tag+':'+q.type,id:q.tag+':'+q.type+':'+q.k})}
+function addBuild(area,tag,k,ind,parts,src,why){BUILDS.push({tag,k,ind,parts,src,why,area,type:'build',skill:tag+':build',id:tag+':build:'+k})}
+const none=()=>'';
+const tagQ=(area,tag,k,ask,c,opts,why)=>addQ(area,{tag,type:'tag',k,ask,card:c,opts,ans:tag,why,name:v=>TAGNAME[v]});
+const indQ=(area,tag,n,k,ask,c,ans,why,opts)=>{const nm=INDNAME[tag+':'+n]||{};addQ(area,{tag,type:'ind',k:n+k,ask,card:c,opts:opts||Object.keys(nm),ans:String(ans),why,name:v=>nm[v]||''})};
+const subQ=(area,tag,ind,parts,x,why)=>{const code=parts[x][0];
+  addQ(area,{tag,type:'sub',k:parts[x][1],ask:`In field ${tag}, which subfield holds the marked text?`,card:card(field(tag,ind,parts,{plain:1,hl:x})),opts:Object.keys(SUBNAME[tag]),ans:code,name:v=>SUBNAME[tag][v],show:v=>'$'+v,why:why||`$${code} in ${tag} is for: ${SUBNAME[tag][code].toLowerCase()}. Here: $${code} ${pj(parts[x])}`})};
+const punctQ=(area,tag,k,ask,c,opts,ans,why)=>addQ(area,{tag,type:'sub',k,ask,card:card(mf(c.slice(0,3),[...c.slice(4,6)].map(x=>`<i>${x}</i>`).join(''),c.slice(7).replace(/\$([a-z])/g,(_,x)=>code(x)))),opts,ans,why,name:v=>({':':'colon',';':'semicolon',',':'comma','.':'period','/':'slash','=':'equals sign'})[v]});
+
+/* ---- Whole fields: the easiest level -------------------------------------
+   Every entry makes three questions: what does this field record, which field
+   records X, and which tag is missing. Each one shows complete fields. */
+const FULL=[['100','1_',CODEX['100'].ex[1]],['100','1_',BOOKS[0].m[1]],['100','0_',[['a','Murasaki Shikibu',','],['d','978?-',''],['e','author','.']]],
+ ['110','1_',CODEX['110'].ex[1]],['110','2_',[['a','American Library Association','.']]],
+ ['111','2_',CODEX['111'].ex[1]],['111','2_',[['a','Vatican Council',''],['n','(2nd',':'],['d','1962-1965',':'],['c','Basilica di San Pietro in Vaticano)','']]],
+ ['130','0_',CODEX['130'].ex[1]],['130','0_',[['a','Arabian nights','.'],['l','English','.']]],
+ ['250','__',CODEX['250'].ex[1]],['250','__',[['a','Revised and enlarged edition','.']]],
+ ['264','_1',BOOKS[0].p],['264','_1',BOOKS.find(b=>b.k==='yokai').p],['264','_1',BOOKS.find(b=>b.k==='artist').p],
+ ...['silent','time','genji','norton'].map(k=>['245',...BOOKS.find(b=>b.k===k).t]),
+ ['246','14',[['a','Genji','']],'Title page reads: The tale of Genji'],['246','18',[['a','Five rings','']],'Title page reads: The book of five rings'],
+ ['300','__',[['a','368 pages',':'],['b','illustrations',';'],['c','23 cm','']]]].map(([tag,ind,parts,note],n)=>({tag,ind,parts,note,key:tag+'#'+n}));
+const ASKS={'100':'the person who created the work','110':'the organization responsible for the work','111':'the conference or event responsible for the work','130':'a uniform title as the main entry','245':'the title and who is responsible','246':'another form of the title','250':'which edition this is','264':'who published it, where and when','300':'how many pages it has and how big it is'};
+const CONFUSE={'245':['246','130'],'246':['245','130'],'130':['245','246']};
+const fullOf=k=>FULL.find(x=>x.key===k),cap=s=>s[0].toUpperCase()+s.slice(1);
+for(const x of FULL)for(const a of AREAS)if(a.foe&&a.tags.includes(x.tag)){
+  const note=x.note?`<small>${x.note}</small>`:'',why=`${x.tag} records ${ASKS[x.tag]}.`,bar=CONFUSE[x.tag]||[];
+  const tags=[...new Set([...a.tags,'100','245','250','264','300'])].filter(t=>t===x.tag||!bar.includes(t));
+  addQ(a.id,{tag:x.tag,type:'tag',k:'what'+x.key,ask:'What does this field record?',card:card(field(x.tag,x.ind,x.parts)+note),opts:tags,ans:x.tag,why,name:none,show:v=>cap(ASKS[v]),wide:1});
+  addQ(a.id,{tag:x.tag,type:'tag',k:'find'+x.key,ask:`Which field records ${ASKS[x.tag]}?`,card:note&&card(note),opts:FULL.map(y=>y.key),ans:x.key,why,name:none,fields:1,
+    choose:()=>{const seen=new Set([x.tag,...bar]);return shuffle(FULL.filter(y=>y.tag!==x.tag&&!bar.includes(y.tag))).filter(y=>!seen.has(y.tag)&&seen.add(y.tag)).slice(0,3).map(y=>y.key)},
+    show:v=>{const y=fullOf(v);return field(y.tag,y.ind,y.parts)},said:x.tag});
+  addQ(a.id,{tag:x.tag,type:'tag',k:'gap'+x.key,ask:'The tag has been stolen from this field. Which tag is it?',card:card(field(x.tag,x.ind,x.parts,{gap:'tag'})+note),opts:tags,ans:x.tag,why,name:v=>TAGNAME[v]});
+}
+
+/* ---- 1XX Kitsune ------------------------------------------------------- */
+{const A='a1',T=['100','110','111','130'];
+ const ex=(tag,txt,ctx,why)=>tagQ(A,tag,txt,'Which tag does this main entry belong in?',card(`${esc(txt)}<br><small>${ctx}</small>`),T,why);
+ ex('100','Carson, Rachel, 1907-1964','The author of the book you are cataloging','A person chiefly responsible for the work goes in 100.');
+ ex('100','Murasaki Shikibu, 978?-','The author of the novel you are cataloging','Murasaki Shikibu is a person, so 100, even without a surname.');
+ ex('100','Farquhar family','Creators of these family papers','Families go in 100 too, with first indicator 3.');
+ ex('100','Elizabeth II, Queen of Great Britain, 1926-2022','The author of these private letters','A monarch writing personally is a person, so 100.');
+ ex('110','American Library Association','It issued this report about its own budget','An organization reporting on itself is a corporate main entry: 110.');
+ ex('110','United States. Environmental Protection Agency','It issued this report on its own operations','A government agency is a corporate body: 110.');
+ ex('110','Catholic Church','Responsible for this official liturgy','A church is a corporate body: 110.');
+ ex('110','Chicago (Ill.). Board of Education','It issued this statement of its own policies','A city board is a corporate body: 110.');
+ ex('111','Olympic Games (18th : 1964 : Tokyo, Japan)','Entry for the published report of the event','A named event is a meeting name: 111.');
+ ex('111','Vatican Council (2nd : 1962-1965)','Entry for the published acts of the council','A council is a meeting: 111.');
+ ex('111','Paris Peace Conference (1919-1920)','Entry for the conference proceedings','A conference is a meeting name: 111.');
+ ex('130','Beowulf','An anonymous Old English poem','No known author, so the uniform title is the main entry: 130.');
+ ex('130','Bible. Genesis. English','A translation of a sacred text','Sacred scriptures are entered under uniform title: 130.');
+ ex('130','Arabian nights','An anonymous collection of tales','An anonymous classic is entered under uniform title: 130.');
+ ex('130','Casablanca (Motion picture)','A film, with many people sharing responsibility','Films usually have no single creator, so a uniform title can be the main entry: 130.');
+ const n1=(nm,a,why)=>indQ(A,'100',1,nm,'What is the first indicator of this 100 field?',card(field('100','?_',[['a',nm,'']],{gap:'i1'})),a,why);
+ n1('Tolkien, J. R. R.',1,'The surname comes first, followed by a comma: 1.');
+ n1('Miyamoto, Musashi',1,'Miyamoto is the surname, so 1.');
+ n1('Le Guin, Ursula K.',1,'A compound surname still counts as a surname: 1.');
+ n1('Matsuo, Bashō',1,'Matsuo is the family name, entered first as a surname: 1.');
+ n1('Plato',0,'One name with no surname is a forename entry: 0.');
+ n1('Murasaki Shikibu',0,'No comma and no surname: the name is in direct order, so 0.');
+ n1('Sei Shōnagon',0,'A court name in direct order, not a surname: 0.');
+ n1('Leonardo, da Vinci',0,'Leonardo is a forename; "da Vinci" is where he was from, so 0.');
+ n1('Voltaire',0,'A single pen name in direct order is treated as a forename: 0.');
+ n1('Farquhar family',3,'A whole family takes 3.');
+ n1('Rothschild family',3,'A family, not one person: 3.');
+ const c1=(nm,unit,a,why)=>indQ(A,'110',1,nm,'What is the first indicator of this 110 field?',card(field('110','?_',unit?[['a',nm,'.'],['b',unit,'.']]:[['a',nm,'.']],{gap:'i1'})),a,why);
+ c1('American Library Association','',2,'The name is in its ordinary order: 2.');
+ c1('Catholic Church','',2,'The name is in its ordinary order: 2.');
+ c1('United Nations','General Assembly',2,'The UN is an organization, not a place that governs, so 2.');
+ c1('United States','Congress',1,'The entry begins with a government\'s place name: 1.');
+ c1('Japan','Monbushō',1,'A ministry entered under its country takes 1 for jurisdiction.');
+ c1('Chicago (Ill.)','Board of Education',1,'A city is a jurisdiction: 1.');
+ const oly=CODEX['111'].ex[1],gen=CODEX['130'].ex[1];
+ indQ(A,'111',1,'oly','What is the first indicator of this 111 field?',card(field('111','?_',oly,{gap:'i1'})),2,'Meeting names in direct order take 2.');
+ indQ(A,'111',1,'ppc','What is the first indicator of this 111 field?',card(field('111','?_',[['a','Paris Peace Conference',''],['d','(1919-1920)','']],{gap:'i1'})),2,'The name is in direct order. "Paris" is part of the event\'s name, not a jurisdiction entry: 2.');
+ for(const [t,w] of [['Beowulf','Beowulf has no initial article to skip: 0.'],['Arabian nights','There is no initial article: 0. Uniform titles normally drop the article.']])
+  indQ(A,'130',1,t,'In 130, the first indicator counts nonfiling characters. What is it here?',card(field('130','?_',[['a',t,'.']],{gap:'i1'})),0,w,['0','2','3','4']);
+ const jp=[['a','John Paul',''],['b','II',','],['c','Pope',','],['d','1920-2005','.']],lw=CODEX['100'].ex[1],
+  mk=[['a','King, Martin Luther',','],['c','Jr.',','],['d','1929-1968',','],['e','author','.']],lv=[['a','Leonardo',','],['c','da Vinci',','],['d','1452-1519','.']],ma=[['a','Marcus Aurelius',','],['c','Emperor of Rome',','],['d','121-180','.']];
+ subQ(A,'100','0_',jp,1,'A roman numeral with a forename is numeration: $b.');subQ(A,'100','0_',jp,2,'A title such as Pope goes in $c.');subQ(A,'100','1_',lw,1,'The spelled-out form of initials goes in $q.');
+ subQ(A,'100','1_',lw,2);subQ(A,'100','1_',lw,3,'A relator term says what the person did: $e.');subQ(A,'100','1_',mk,1,'Jr. is a word associated with the name: $c.');subQ(A,'100','0_',lv,1,'"da Vinci" is a word associated with the forename: $c.');subQ(A,'100','0_',ma,0);
+ const epa=CODEX['110'].ex[1],una=[['a','United Nations','.'],['b','General Assembly','.']];
+ subQ(A,'110','1_',epa,0,'The jurisdiction that the agency belongs to goes in $a.');subQ(A,'110','1_',epa,1,'The agency is a unit of the government, so $b.');subQ(A,'110','2_',una,1,'The Assembly is a subordinate unit: $b.');
+ subQ(A,'111','2_',oly,1,'The number of the meeting goes in $n.');subQ(A,'111','2_',oly,2);subQ(A,'111','2_',oly,3,'In 111, the location goes in $c and the date in $d.');
+ subQ(A,'130','0_',gen,1,'Genesis is a part of the Bible: $p.');subQ(A,'130','0_',gen,2);
+ addBuild(A,'100','lewis','1_',lw,'C. S. Lewis, whose full name was Clive Staples Lewis. Born 1898, died 1963. The author.','Surname first (indicator 1), fuller form in $q, dates in $d, relator in $e.');
+ addBuild(A,'100','carson','1_',BOOKS[0].m[1],'Rachel Carson, born 1907, died 1964. The author.','Surname entry (1), with commas before $d and $e.');
+ addBuild(A,'100','jp','0_',jp,'Pope John Paul II, born 1920, died 2005. Leave out the relator term.','Forename entry (0), numeration in $b, title in $c.');
+ addBuild(A,'100','leo','0_',lv,'Leonardo da Vinci, born 1452, died 1519. Leave out the relator term.','Leonardo is a forename (0); "da Vinci" goes in $c.');
+ addBuild(A,'100','king','1_',mk,'Martin Luther King, Jr., born 1929, died 1968. The author.','Surname entry (1); Jr. goes in $c after the forenames.');
+ addBuild(A,'110','epa','1_',epa,'The Environmental Protection Agency of the United States. Enter it under its government.','Jurisdiction name (1), then the agency in $b.');
+ addBuild(A,'111','oly','2_',oly,'The 18th Olympic Games, held in Tokyo, Japan, in 1964.','Direct order (2). Number, date and place share one pair of parentheses, separated by colons.');
+}
+
+/* ---- 250/264 Tanuki ---------------------------------------------------- */
+{const A='a2',T=['250','264','300','490','245','020'];
+ const ed=(t,why)=>tagQ(A,'250',t,'Which tag does this belong in?',card(t),T,why||'It says which edition this is: 250.');
+ ed('Second edition');ed('Revised and enlarged edition');ed('Large print edition');ed('First American edition','An edition statement, even when it names a place: 250.');
+ const pb=(t,why)=>tagQ(A,'264',t,'Which tag does this belong in?',card(esc(t)),T,why||'Place, publisher and date of publication go in 264.');
+ BOOKS.filter(b=>['silent','tea','yokai','rings','artist'].includes(b.k)).forEach(b=>pb(b.p.map(pj).join(' ')));
+ pb('©2006','A copyright date goes in 264, with second indicator 4.');pb('Printed in Nagoya by Owari Printing','Manufacture statements go in 264, with second indicator 3.');
+ const i2=(k,txt,a,why)=>indQ(A,'264',2,k,'Which second indicator of 264 fits this statement?',card(txt),a,why);
+ i2('p1','Published in New York by Viking, 2001',1,'Publication is 1.');i2('p2','London: George Allen &amp; Unwin, 1937<br><small>The publisher named on the title page</small>',1,'A publisher statement takes 1.');
+ i2('p3','Crane Moon Press, Kyoto<br><small>The company that issued the book</small>',1,'The company that issues a book is its publisher: 1.');
+ i2('d1','Distributed by Red Gate Books, Tokyo',2,'A distributor takes 2.');i2('d2','Sold and shipped to libraries by Harbor Wholesale, who did not publish it',2,'Supplying copies published by someone else is distribution: 2.');
+ i2('m1','Printed and bound in Nagoya by Owari Printing',3,'Printing is manufacture: 3.');i2('m2','Pressed by Star Disc Works<br><small>On the back of an audio CD</small>',3,'Pressing published discs is manufacture: 3.');
+ i2('c1','©2006',4,'A copyright notice date takes 4.');i2('c2','℗1997<br><small>On a sound recording</small>',4,'The phonogram symbol is a copyright date too: 4.');
+ i2('u1','Typed by a student in 1974<br><small>An unpublished thesis</small>',0,'Unpublished things are produced, not published: 0.');i2('u2','Handwritten diary, 1863<br><small>A single manuscript</small>',0,'A manuscript is unpublished, so production: 0.');
+ indQ(A,'264',1,'norm','What is the first indicator for an ordinary one-volume book?',card(field('264','?1',BOOKS[0].p,{gap:'i1'})),'_','A single book has only one publisher statement, so the first indicator is blank (shown as _).');
+ indQ(A,'264',1,'cur','A journal has moved to a new publisher, who issues it today. What is the first indicator for that publisher?',card(field('264','?1',[['a','Osaka',':'],['b','Heron Press','']],{gap:'i1'})),'3','Current or latest is 3. It matters for serials and multipart works.');
+ addQ(A,{tag:'250',type:'ind',k:'both',ask:'What are the indicators of this 250 field?',card:card(field('250','??',[['a','Second edition','.']],{gap:'ii'})),opts:['__','1_','10','_1'],ans:'__',why:'In ordinary records both 250 indicators are blank (shown as __).',name:none});
+ addQ(A,{tag:'250',type:'ind',k:'both2',ask:'This book has a subtitle, an author and a third edition. What are its 250 indicators?',card:card(field('250','??',[['a','Third edition','.']],{gap:'ii'})),opts:['__','1_','14','_4'],ans:'__',why:'Titles and authors do not affect 250: both indicators stay blank.',name:none});
+ BOOKS.filter(b=>['silent','genji','rings','yokai','beloved'].includes(b.k)).forEach((b,n)=>{subQ(A,'264','_1',b.p,n%3);subQ(A,'264','_1',b.p,(n+1)%3)});
+ subQ(A,'264','_4',[['c','©2015','']],0,'A copyright 264 has only one subfield: $c for the date.');
+ const te=CODEX['250'].ex[1];
+ subQ(A,'250','__',te,0);subQ(A,'250','__',te,1,'The person responsible for the edition goes in $b, after a slash.');
+ const pq=(tag,k,ask,c,o,a,w)=>punctQ(A,tag,k,ask,c,o,a,w);
+ pq('264','pb','What mark comes between the place and the publisher?','264 _1 $a Boston <mark>?</mark> $b Houghton Mifflin',[':',';','/',','],':','A colon comes before the publisher in $b.');
+ pq('264','pc','What mark comes between the publisher and the date?','264 _1 $a Boston : $b Houghton Mifflin <mark>?</mark> $c 1962.',[',',':','/','.'],',','A comma comes before the date in $c.');
+ pq('264','pa','A book has two places of publication. What mark comes before the second $a?','264 _1 $a London <mark>?</mark> $a New York : $b Routledge',[';',':',',','='],';','A semicolon comes before a second place.');
+ pq('250','pe','What mark comes before $b?','250 __ $a Third edition <mark>?</mark> $b revised by K. Tanaka.',['/',':',',',';'],'/','A slash comes before a statement of responsibility for the edition.');
+ for(const k of['silent','genji','rings']){const b=BOOKS.find(x=>x.k===k);addBuild(A,'264',k,'_1',b.p,`Title page: published in ${b.p[0][1]} by ${b.p[1][1]}, ${b.p[2][1]}.`,'Second indicator 1 for publication; colon before $b, comma before $c.')}
+ addBuild(A,'264','dist','_2',[['a','Tokyo',':'],['b','Red Gate Books',','],['c','2019','.']],'Back of the title page: distributed in Tokyo by Red Gate Books, 2019.','Second indicator 2 for distribution. The punctuation matches a publication statement.');
+ addBuild(A,'264','print','_3',[['a','Nagoya',':'],['b','Owari Printing',','],['c','2018','.']],'Colophon: printed in Nagoya by Owari Printing, 2018.','Second indicator 3 for manufacture.');
+ addBuild(A,'264','copy','_4',[['c','©2006','']],'Back of the title page: ©2006.','Second indicator 4, with only $c. No period after a copyright date.');
+ addBuild(A,'264','two','_1',[['a','London',';'],['a','New York',':'],['b','Heron Press',','],['c','1999','.']],'Title page: published in London and New York, in that order, by Heron Press, 1999.','Repeat $a for each place, with a semicolon between them.');
+ addBuild(A,'250','ed','__',te,'Title page: third edition, revised by K. Tanaka.','Both indicators blank; slash before $b.');
+}
+
+/* ---- 245 Ryu ----------------------------------------------------------- */
+{const A='a3',T=['245','246','100','250','264','490'],bk=k=>BOOKS.find(b=>b.k===k);
+ for(const k of['hobbit','time','genji','yokai','zen','artist'])tagQ(A,'245',k,'Which tag does the marked text belong in?',page(bk(k),'t'),T,'The title, as it appears on the title page, goes in 245.');
+ tagQ(A,'245','resp','The wording "by Toni Morrison" is being transcribed from the title page as a statement of responsibility. Which tag?',page(bk('beloved'),'m'),T,'The transcribed statement goes in 245 $c. The name as a heading goes in 100.');
+ tagQ(A,'250','ch','Which tag does the marked text belong in?',page(bk('chicago'),'ed'),T,'An edition statement goes in 250.');
+ for(const k of['rings','norwood'])tagQ(A,'264',k+'pg','Which tag does the marked text belong in?',page(bk(k),'p'),T,'Place, publisher and date go in 264.');
+ const v=(k,t,why)=>tagQ(A,'246',k,'Which tag does the first line belong in?',card(t),T,why);
+ v('cover','Cover reads: Genji<br><small>Title page reads: The tale of Genji</small>','245 comes from the title page, so a different cover title goes in 246.');
+ v('spine','Spine reads: Five rings<br><small>Title page reads: The book of five rings</small>','A spine title that differs from the title page goes in 246.');
+ v('alt','There and back again<br><small>So users can search the second half of "The hobbit, or, There and back again"</small>','Access to an alternative title goes in 246; the full title stays in 245.');
+ v('par','Le petit prince<br><small>So users can search the parallel title of "The little prince = Le petit prince"</small>','Access to a parallel title goes in 246.');
+ const n2=(t,a,why)=>indQ(A,'245',2,t,'What is the second indicator (nonfiling characters)?',card(field('245','1?',[['a',t,'']],{gap:'i2'})),a,why,['0','2','3','4']);
+ n2('The hobbit',4,'T-h-e plus a space is 4.');n2('A wizard of Earthsea',2,'A plus a space is 2.');n2('An artist of the floating world',3,'A-n plus a space is 3.');n2('Silent spring',0,'There is no initial article: 0.');
+ n2('"A" is for alibi',0,'Here "A" is a letter, not an article, so nothing is skipped: 0.');n2('Los Angeles noir',0,'"Los" is part of a place name, so it files as is: 0.');
+ n2('Les misérables',4,'The French article Les plus a space is 4.');n2('Le petit prince',3,'The French article Le plus a space is 3.');n2('L\'étranger',2,'L and the apostrophe make 2; there is no space to count.');
+ n2('Die Verwandlung',4,'The German article Die plus a space is 4.');n2('El amor en los tiempos del cólera',3,'The Spanish article El plus a space is 3.');n2('Il nome della rosa',3,'The Italian article Il plus a space is 3.');
+ const n1=(k,tx,a,why)=>{const b=bk(k);indQ(A,'245',1,k,tx,card(field('245','?'+b.t[0][1],[b.t[1][0]],{gap:'i1'})),a,why)};
+ n1('silent','This record has a 100 field for Rachel Carson. What is the first indicator?',1,'There is a 1XX field, so the title needs its own added entry: 1.');
+ n1('genji','This record has a 100 field for Murasaki Shikibu. What is the first indicator?',1,'There is a 1XX field, so 1.');
+ n1('chicago','This record has no 1XX field. What is the first indicator?',0,'With no 1XX, the title is already the main entry: 0.');
+ n1('norton','This anthology has an editor in 700 and no 1XX field. What is the first indicator?',0,'Only a 1XX matters here. A 700 does not change it: 0.');
+ for(const k of['time','truth','chicago','yokai','zen','earthsea']){const b=bk(k),i=b.t[0];
+  addQ(A,{tag:'245',type:'ind',k:'both'+k,ask:(b.m?'The author is in field 100.':'This record has no 1XX field.')+' What are both 245 indicators?',card:card(field('245','??',[b.t[1][0]],{gap:'ii'})),opts:['10','12','13','14','00','04'],ans:i,name:none,
+   why:`First ${i[0]}: ${i[0]==='1'?'there is a 1XX':'there is no 1XX'}. Second ${i[1]}: ${i[1]==='0'?'no article to skip':'the article and its space are '+i[1]+' characters'}.`})}
+ for(const [k,xs]of[['time',[0,1,2]],['zen',[0,1]],['yokai',[1,2]],['truth',[1]],['beloved',[1]],['alibi',[1]]])for(const x of xs)subQ(A,'245',bk(k).t[0],bk(k).t[1],x);
+ subQ(A,'245','14',bk('hobbit').t[1],0,'An alternative title ("or, ...") is part of the title proper: $a.');
+ subQ(A,'245','14',bk('genji').t[1],1,'Authors and translators named on the item go in $c.');
+ const sw=[['a','Star wars','.'],['n','Episode IV',','],['p','A new hope','.']];
+ subQ(A,'245','10',sw,1,'The number of a part goes in $n.');subQ(A,'245','10',sw,2,'The name of a part goes in $p.');
+ const pq=(k,ask,c,o,a,w)=>punctQ(A,'245',k,ask,c,o,a,w);
+ pq('pb','What mark comes before a subtitle in $b?','245 10 $a Beloved <mark>?</mark> $b a novel / $c by Toni Morrison.',[':','/',';','='],':','A colon comes before other title information in $b.');
+ pq('pc','What mark comes before $c?','245 10 $a Silent spring <mark>?</mark> $c Rachel Carson.',['/',':',',','.'],'/','A slash comes before the statement of responsibility.');
+ pq('pp','The title is also given in French. What mark comes before that parallel title?','245 14 $a The little prince <mark>?</mark> $b Le petit prince.',['=',':','/',';'],'=','An equals sign comes before a parallel title.');
+ pq('ps','In $c, what mark separates the author from the translator?','245 14 $a The tale of Genji / $c Murasaki Shikibu <mark>?</mark> translated by Royall Tyler.',[';',',',':','/'],';','A semicolon separates different kinds of responsibility.');
+ for(const k of['silent','hobbit','time','genji','earthsea','beloved','norton','yokai','alibi','zen']){const b=bk(k),get=x=>(b.t[1].find(p=>p[0]===x)||[])[1],sub=get('b'),n=b.t[0][1];
+  addBuild(A,'245',k,b.t[0],b.t[1],`Title: ${esc(get('a'))}${sub?`<br>Subtitle: ${esc(sub)}`:''}<br>Responsibility: ${esc(get('c'))}<br>Record has ${b.m?'a 100 field':'no 1XX field'}.`,
+   `${b.m?'There is a 1XX (1)':'There is no 1XX (0)'}; ${n==='0'?'no article to skip (0)':`skip ${n} characters`}. ${sub?'Colon before $b, slash before $c.':'Slash before $c.'} ${b.tip||''}`)}
+}
+const SKILLS=[...new Set([...ITEMS,...BUILDS].map(q=>q.skill))];
+
+/* ==========================================================================
+   6. SAVE STATE
+   ========================================================================== */
+const KEY='mokuroku-ronin-v1';
+const fresh=()=>({lv:1,xp:0,hp:40,gold:20,gear:{weapon:0,armor:0,charm:null},own:{weapon:[0],armor:[0],charm:[]},areas:{},codex:{},missed:{},read:{},best:0,mute:false});
+let G=fresh(),hasSave=false;
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.lv){const d=fresh();G={...d,...s,gear:{...d.gear,...s.gear},own:{...d.own,...s.own}};hasSave=true}}catch(e){}}
+function save(){hasSave=true;try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}}
+load();
+const maxHp=()=>40+(G.lv-1)*8,atk=()=>10+(G.lv-1)*2+SHOP.weapon[G.gear.weapon].v,def=()=>SHOP.armor[G.gear.armor].v,need=()=>40*G.lv;
+/* Each area climbs through three levels before its boss. `mix` lists the question types a
+   level may ask, main type first; NEED is the wins required at each level (5 in all). */
+const LEVELS=[{n:'Whole fields',mix:['tag'],pow:.8,pay:.85},{n:'Subfields',mix:['sub','tag'],pow:1,pay:1},{n:'Indicators',mix:['ind','sub','tag'],pow:1.2,pay:1.3}],NEED=[2,2,1];
+const prog=id=>{const p=G.areas[id]||(G.areas[id]={wins:0,boss:false});
+  if(!p.lv)p.lv=p.boss?[...NEED]:[Math.min(2,p.wins),Math.min(2,Math.max(0,p.wins-2)),Math.max(0,p.wins-4)];return p}; // older saves only had a win count
+const opened=(id,l)=>NEED.slice(0,l).every((n,i)=>prog(id).lv[i]>=n);
+const climbed=id=>NEED.reduce((s,n,i)=>s+Math.min(n,prog(id).lv[i]),0);
+const areaOf=id=>AREAS.find(a=>a.id===id);
+const unlocked=id=>{const i=AREAS.findIndex(a=>a.id===id);return !!AREAS[i].foe&&(i===0||prog(AREAS[i-1].id).boss)};
+const cx=s=>G.codex[s]||{s:0,r:0,m:0},mast=s=>cx(s).m;
+const skillsOf=t=>['tag','sub','ind','build'].map(k=>t+':'+k).filter(s=>SKILLS.includes(s));
+const tagMast=t=>{const k=skillsOf(t);return k.reduce((n,s)=>n+mast(s),0)/k.length};
+
+/* ==========================================================================
+   7. SCENE: canvas animation
+   ========================================================================== */
+const $=s=>document.querySelector(s),cv=$('#cv'),C=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const S={mode:'title',foe:null,foeFx:null,heroFx:null,nums:[],preview:null,sel:'a1'};
+let heroCache={key:''};
+function heroFrames(gear){const key=JSON.stringify(gear);if(heroCache.key!==key)heroCache={key,idle:[0,1,2].map(f=>heroGrid(gear,f,'idle').canvas()),atk:heroGrid(gear,0,'atk').canvas()};return heroCache}
+const foeFrames=(fn,o)=>[0,1,2].map(f=>fn(f,o).canvas());
+function tinted(sp,c){const v=document.createElement('canvas');v.width=sp.width;v.height=sp.height;const x=v.getContext('2d');x.drawImage(sp,0,0);x.globalCompositeOperation='source-in';x.fillStyle=PAL[c];x.fillRect(0,0,v.width,v.height);return v}
+const FONT={0:'111101101101111',1:'010110010010111',2:'111001111100111',3:'111001111001111',4:'101101111001001',5:'111100111001111',6:'111100111101111',7:'111001010010010',8:'111101111101111',9:'111101111001111'};
+function num(txt,x,y,c){const z=2;for(const [ox,oy,cc]of[[-1,0,'k'],[1,0,'k'],[0,-1,'k'],[0,1,'k'],[0,0,c]])[...txt].forEach((ch,i)=>{C.fillStyle=PAL[cc];
+  for(let k=0;k<15;k++)if(FONT[ch][k]==='1')C.fillRect(Math.round(x+i*8+(k%3)*z+ox),Math.round(y+Math.floor(k/3)*z+oy),z,z)})}
+const P=(x,y,w,h,c)=>{C.fillStyle=PAL[c];C.fillRect(Math.round(x),Math.round(y),w,h)};
+const motes=Array.from({length:16},(_,i)=>({x:(i*71)%W,y:(i*37)%H,v:.2+(i%5)*.07}));
+function put(sp,x,y,z=1){C.drawImage(sp,Math.round(x-sp.width*z/2),Math.round(y-sp.height*z),sp.width*z,sp.height*z)}
+let last=0;
+function draw(now){
+  requestAnimationFrame(draw);if(now-last<40)return;last=now;
+  const t=calm?0:now,f=[0,1,2,1][Math.floor(t/240)%4],m=S.mode,a=S.area;
+  C.imageSmoothingEnabled=false;C.drawImage(bg(m==='battle'?a.bg:m),0,0);
+  const hf=heroFrames(S.preview||G.gear);
+  if(m==='title'){put(hf.idle[f],126,151);amb('P',t)}
+  else if(m==='shop'){P(38,114-f,8,4,'Y');P(34+f*3,108,3,3,'o');put(hf.idle[f],172,157,2)}
+  else if(m==='map')drawMap(f);
+  else if(m==='battle')drawBattle(a,f,now,t,hf);
+}
+function amb(c,t){for(const p of motes){const x=(p.x+t*p.v*.05)%W+Math.sin(t/500+p.x)*4,y=(p.y+t*p.v*.04)%H;P(x,y,2,1,c);P(x+1,y+1,1,1,c)}}
+const ICON={a1:(x,y)=>{P(x-6,y-9,13,2,'r');P(x-5,y-6,11,1,'r');P(x-4,y-9,2,9,'r');P(x+3,y-9,2,9,'r');P(x-7,y-10,15,1,'k')},
+ a2:(x,y)=>{P(x-6,y-3,13,3,'m');P(x-4,y-7,9,4,'w');P(x-6,y-8,13,2,'n');P(x-2,y-11,5,3,'w');P(x-4,y-12,9,2,'n')},
+ a3:(x,y)=>{P(x-7,y-12,15,12,'x');P(x-5,y-14,11,3,'m');P(x-2,y-12,5,12,'s');P(x-1,y-11,1,9,'w');P(x+1,y-9,1,9,'w');P(x-5,y-1,11,2,'s')}};
+function drawMap(f){
+  for(const a of AREAS){const[x,y]=a.pos;if(a.foe)ICON[a.id](x,y);
+    else for(const [dx,dy,r]of[[-7,-3,6],[0,-6,8],[8,-3,6]])for(let k=-r/2;k<=r/2;k++){const w=r-Math.abs(k)/2;P(x+dx-w+f,y+dy+k,w*2,1,k<0?'w':'M')}
+    if(prog(a.id).boss){P(x+7,y-16,8,8,'r');P(x+9,y-14,4,4,'w')}}
+  const p=areaOf(S.sel).pos,b=f===1?1:0;P(p[0]-3,p[1]-26+b,7,3,'k');P(p[0]-2,p[1]-25+b,5,1,'r');P(p[0]-2,p[1]-23+b,5,2,'k');P(p[0]-1,p[1]-23+b,3,2,'r');P(p[0]-1,p[1]-21+b,3,2,'k');P(p[0],p[1]-21+b,1,1,'r');
+}
+function drawBattle(a,f,now,t,hf){
+  if(a.bg==='inari'){for(const x of[96,224])if(f)P(x-2,123,4,4,f===1?'Y':'o');amb('l',t)}
+  if(a.bg==='town'){for(let x=20;x<W;x+=40)if((x/20+f)%3<1)P(x-2,97,4,6,'Y');amb('o',t)}
+  if(a.bg==='falls'){for(let i=0;i<14;i++)P(151+(i*13)%28,66+((i*23+t/12)%52),1,9,'w');for(let i=0;i<7;i++){const x=((i*61+t*.008*(1+i%3))%(W+80))-80,y=104+i*6;for(let k=0;k<3;k++)for(let q=(k%2);q<80-k*14;q+=2)P(x+k*7+q,y+k,1,1,'w')}}
+  let hx=78,hs=hf.idle[f],ex=236;const hy=GROUND+4,ey=GROUND+4,h=S.heroFx,e=S.foeFx;
+  if(h){const q=(now-h.t)/h.d;if(q>=1)S.heroFx=null;else if(q>=0){if(h.k==='atk'){const z=q<.35?q/.35:q<.6?1:(1-q)/.4;hx+=z*84;if(q>.25&&q<.7)hs=hf.atk}
+    else if(h.k==='hurt'){hx-=Math.sin(q*Math.PI)*9;if(Math.floor(q*8)%2===0)hs=tinted(hs,'r')}else if(h.k==='down')hs=tinted(hs,'x')}}
+  if(S.foe){let sp=S.foe[f],al=0;
+    if(e){const q=(now-e.t)/e.d;
+      if(e.k==='die')al=Math.min(1,Math.max(0,q));
+      else if(q>=1)S.foeFx=null;else if(q>=0){if(e.k==='hit'){ex+=Math.sin(q*30)*4*(1-q);if(Math.floor(q*8)%2===0)sp=tinted(sp,'w')}else if(e.k==='atk')ex-=Math.sin(q*Math.PI)*70}}
+    if(al<1){C.globalAlpha=.35;P(ex-sp.width*.32,GROUND+1,Math.round(sp.width*.64),4,'k');C.globalAlpha=1;
+      if(al>0){for(let y=0;y<sp.height;y++)if((y*7919%100)/100>al)C.drawImage(sp,0,y,sp.width,1,Math.round(ex-sp.width/2+Math.sin(y)*al*14),Math.round(ey-sp.height+y-al*20),sp.width,1)}else put(sp,ex,ey)}}
+  C.globalAlpha=.35;P(hx-16,GROUND+1,26,4,'k');C.globalAlpha=1;put(hs,hx+8,hy);
+  if(h&&h.k==='atk'){const q=(now-h.t)/h.d;if(q>.35&&q<.65)for(let k=0;k<26;k++){const an=-1.3+k/26*2.4*Math.min(1,(q-.3)*5);P(ex-34+Math.cos(an)*34,ey-38+Math.sin(an)*34,4,3,k%3?'w':'Y')}}
+  S.nums=S.nums.filter(n=>now-n.t<1000);for(const n of S.nums)if(now>n.t)num(n.txt,n.x-n.txt.length*4,n.y-Math.min(16,(now-n.t)/22),n.c);
+}
+let ac;function beep(seq){if(G.mute)return;try{ac=ac||new AudioContext();let t=ac.currentTime;for(const[f,d,ty]of seq){const o=ac.createOscillator(),g=ac.createGain();o.type=ty||'square';o.frequency.value=f;g.gain.setValueAtTime(.05,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);t+=d*.8}}catch(e){}}
+const SFX={ok:()=>beep([[660,.08],[880,.14]]),bad:()=>beep([[180,.14,'sawtooth'],[120,.22,'sawtooth']]),win:()=>beep([[523,.1],[659,.1],[784,.1],[1047,.25]]),buy:()=>beep([[988,.07],[1319,.2]]),stamp:()=>beep([[90,.2,'triangle'],[523,.1],[784,.1],[1047,.3]])};
+
+/* ==========================================================================
+   8. SCREENS
+   ========================================================================== */
+const panel=$('#panel'),over=$('#over'),side=$('#side'),stage=$('#stage'),hud=$('#hud');
+let keyHandler=null;
+/* Stage size: 'full' scene, 'crop' wide strip, 'small' box; sideHTML sits beside a small stage. */
+function setStage(cls,sideHTML=''){stage.className=cls;side.innerHTML=sideHTML;$('#shell').classList.toggle('split',!!sideHTML)}
+function screen(mode,o={}){S.mode=mode;S.preview=null;stage.style.display=o.noStage?'none':'';setStage(mode==='battle'?'crop':mode==='shop'?'small':'full');over.innerHTML='';keyHandler=null;renderHud(mode!=='title')}
+const bar=(v,m,c='')=>`<span class="bar ${c}"><i style="width:${Math.max(0,Math.min(100,v/m*100))}%"></i></span>`;
+function renderHud(on=true){hud.hidden=!on;hud.style.display=on?'':'none';if(!on)return;
+  hud.innerHTML=`<span class="gold">LV ${G.lv}</span><span>HP${bar(G.hp,maxHp(),G.hp<maxHp()*.3?'low':'')}${G.hp}/${maxHp()}</span><span>XP${bar(G.xp,need(),'xp')}${G.xp}/${need()}</span><span class="gold">${G.gold} MON</span><span class="grow"></span><button class="btn sm" id="mute">Sound ${G.mute?'off':'on'}</button>`;
+  $('#mute').onclick=()=>{G.mute=!G.mute;save();renderHud()}}
+function on(sel,fn){panel.querySelectorAll(sel).forEach(e=>e.onclick=()=>fn(e))}
+const focusFirst=(...ss)=>{for(const s of ss){const e=panel.querySelector(s);if(e){e.focus({preventScroll:true});return}}};
+
+function title(){screen('title');
+  over.innerHTML=`<div class="logo"><b>目録浪人</b><h1>MOKUROKU RONIN</h1><span>The Way of MARC 21</span></div>`;
+  panel.innerHTML=`<p>The great catalog has been scattered and yokai nest in its fields. Take up your sword and scroll, wandering scholar, and set every record right.</p>
+  <div class="row top">${hasSave?`<button class="btn red" id="go">Continue journey (level ${G.lv})</button><button class="btn" id="new">New journey</button>`:`<button class="btn red" id="go">Begin journey</button>`}</div>`;
+  panel.querySelector('.row').insertAdjacentHTML('beforeend','<button class="btn" id="tut">Tutorial (2 minutes)</button>');$('#tut').onclick=()=>{save();tutorial()};
+  $('#go').onclick=()=>{save();map()};const n=$('#new');if(n){let arm=0;n.onclick=()=>{if(!arm){arm=1;n.textContent='Erase saved journey?';return}G=fresh();save();map()}}
+  focusFirst('#go');
+}
+
+function map(sel){
+  if(!sel)sel=[...AREAS].reverse().find(a=>unlocked(a.id)).id;
+  S.sel=sel;screen('map');
+  over.innerHTML=AREAS.map(a=>`<button class="node ${a.id===sel?'sel':''} ${unlocked(a.id)?'':'locked'}" data-a="${a.id}" style="left:${a.pos[0]/3.2}%;top:${(a.pos[1]+3)/1.6}%" aria-label="${a.name}, ${a.label}${unlocked(a.id)?'':', closed'}">${a.label}</button>`).join('');
+  over.querySelectorAll('.node').forEach(n=>n.onclick=()=>map(n.dataset.a));
+  const a=areaOf(sel),p=prog(sel),un=unlocked(sel),i=AREAS.indexOf(a);
+  let body;
+  if(!a.foe)body=`<p class="dim">Fog covers this place. It will open in a later chapter.</p>`;
+  else if(!un)body=`<p class="dim">The road is closed. Defeat ${AREAS[i-1].boss} at ${AREAS[i-1].name} first.</p>`;
+  else body=`<p>${sfs(a.intro)}</p><div class="row top">${LEVELS.map((l,i)=>{const o=opened(a.id,i),c=Math.min(NEED[i],p.lv[i]);return `<button class="btn ${o?(c<NEED[i]?'red':''):'off'}" data-lv="${i}" ${o?'':'disabled'}>${l.n}<span class="lv">${o?`${c} of ${NEED[i]} wins`:'locked'}</span></button>`}).join('')}
+   <button class="btn ${opened(a.id,3)?(p.boss?'':'red'):'off'}" id="boss" ${opened(a.id,3)?'':'disabled'}>${p.boss?'Boss rematch':'Boss'}<span class="lv">${opened(a.id,3)?'Build whole fields':`${climbed(a.id)} of 5 wins`}</span></button></div>`;
+  panel.innerHTML=`<h2>${a.name}</h2><p class="gold">${a.family}: ${a.what} (${a.tags?a.tags.join(', '):a.label})</p>${body}
+   <div class="row top" style="border-top:2px dashed var(--c);padding-top:12px"><button class="btn sm" id="shop">Blacksmith and shrine</button>${un?'<button class="btn sm" id="learn">Study the scroll</button>':''}<button class="btn sm" id="codex">Codex</button><button class="btn sm" id="stamps">Stamp book (${AREAS.filter(x=>prog(x.id).boss).length})</button><button class="btn sm ${G.hp>=maxHp()?'off':''}" id="rest">${G.hp>=maxHp()?'HP is full':G.gold>=10?'Rest (10 mon)':'Rest (free)'}</button><button class="btn sm" id="tut">Tutorial</button><button class="btn sm" id="ttl">Title</button></div>`;
+  if(un){const go=(b,l)=>G.read[a.id]?battle(a,b,l):lesson(a,()=>battle(a,b,l));on('[data-lv]',e=>go(false,+e.dataset.lv));$('#boss').onclick=()=>go(true,2);$('#learn').onclick=()=>lesson(a,()=>map(sel))}
+  $('#shop').onclick=()=>shop();$('#codex').onclick=codex;$('#stamps').onclick=stamps;$('#ttl').onclick=title;$('#tut').onclick=()=>tutorial();
+  const rb=$('#rest');rb.disabled=G.hp>=maxHp();rb.onclick=()=>{if(G.gold>=10)G.gold-=10;G.hp=maxHp();save();SFX.buy();map(sel)};
+}
+
+const pips=m=>{const n=Math.round(m*5);return `<span class="pips" role="img" aria-label="${n} of 5">${'●'.repeat(n)}${'○'.repeat(5-n)}</span>`};
+const TYPE={tag:'Whole fields',ind:'Indicators',sub:'Subfields',build:'Building'};
+function entry(t){const x=CODEX[t],sk=skillsOf(t),weak=sk.some(s=>cx(s).s>=2&&mast(s)<.5);
+  return `<div class="entry"><h3>${t} ${TAGNAME[t]}</h3><p>${sfs(x.say)} ${weak?'<span class="weak">weak: appears more often</span>':''}</p>
+  <div class="ex">${field(t,x.ex[0],x.ex[1])}</div><dl>${[...new Set(x.ex[1].map(p=>p[0]))].map(c=>`<dt>${code(c)}</dt><dd>${(SUBNAME[t]||{})[c]||'Title'}</dd>`).join('')}${x.ind.map(i=>`<dt>${i[0]==='Both'?'Both indicators':i[0]+' indicator'}</dt><dd>${i[1]}</dd>`).join('')}</dl>
+  <div class="mast">${sk.map(s=>`<span>${TYPE[s.split(':')[1]]} ${pips(mast(s))} ${cx(s).s?`${cx(s).r}/${cx(s).s}`:'new'}</span>`).join('')}</div></div>`}
+function lesson(a,next){screen('map',{noStage:1});G.read[a.id]=1;save();
+  panel.innerHTML=`<h2>Scroll of the ${a.family}</h2><p>${sfs(a.intro)} A blank indicator is written _ here.</p><div class="scroll">${a.tags.map(entry).join('')}</div><button class="btn red" id="nx">I am ready</button>`;$('#nx').onclick=next;scrollTo(0,0)}
+function codex(){screen('map',{noStage:1});
+  const tags=AREAS.filter(a=>a.foe&&unlocked(a.id)).flatMap(a=>a.tags).sort((a,b)=>tagMast(a)-tagMast(b)||a-b);
+  panel.innerHTML=`<div class="row"><h2 style="flex:1">Codex scroll</h2><button class="btn sm" id="bk">Back to map</button></div><p>Weakest tags come first, and they turn up more often in battle. Best combo: ${G.best}.</p><div class="scroll">${tags.map(entry).join('')}</div>`;$('#bk').onclick=()=>map();scrollTo(0,0)}
+function stamps(){screen('map',{noStage:1});
+  panel.innerHTML=`<div class="row"><h2 style="flex:1">Shrine stamp book</h2><button class="btn sm" id="bk">Back to map</button></div><div class="stamps">${AREAS.map(a=>`<div><div class="seal ${prog(a.id).boss?'':'none'}">${prog(a.id).boss?a.kanji:'?'}</div>${a.name}<br>${prog(a.id).boss?a.boss:a.foe?'Not yet earned':'Later chapter'}</div>`).join('')}</div>`;$('#bk').onclick=()=>map();scrollTo(0,0)}
+
+function shop(msg,keep){screen('shop');
+  const col=(slot,h)=>`<div><h3>${h}</h3>${SHOP[slot].map((it,i)=>{const id=slot==='charm'?it.id:i,own=G.own[slot].includes(id),worn=G.gear[slot]===id;
+    return `<button class="btn ${worn?'worn':own||G.gold>=it.c?'':'off'}" data-s="${slot}" data-i="${i}">${it.n} <span class="gold">${worn?'equipped':own?'owned':it.c+' mon'}</span><small>${it.d}</small></button>`}).join('')}</div>`;
+  panel.innerHTML=`<div class="row"><h2>Blacksmith and shrine</h2><span class="dim" style="flex:1" id="say" aria-live="polite">${msg||'Point at gear to try it on.'}</span><button class="btn sm" id="bk">Back to map</button></div><div class="shopgrid">${col('weapon','Weapons')}${col('armor','Armor')}${col('charm','Omamori charms')}</div>`;
+  $('#bk').onclick=()=>map();
+  panel.querySelectorAll('[data-s]').forEach(b=>{const slot=b.dataset.s,it=SHOP[slot][+b.dataset.i],id=slot==='charm'?it.id:+b.dataset.i;
+    b.onmouseenter=b.onfocus=()=>S.preview={...G.gear,[slot]:id};b.onmouseleave=b.onblur=()=>S.preview=null;
+    b.onclick=()=>{const own=G.own[slot].includes(id);if(!own){if(G.gold<it.c){$('#say').textContent=`You need ${it.c-G.gold} more mon for that.`;return}G.gold-=it.c;G.own[slot].push(id);SFX.buy()}
+      G.gear[slot]=slot==='charm'&&own&&G.gear.charm===id?null:id;save();
+      const m=!own?`The ${it.n} is yours.`:G.gear[slot]===id?`You equip the ${it.n}.`:`You take off the ${it.n}.`;
+      shop(m,`[data-s="${slot}"][data-i="${b.dataset.i}"]`)}});
+  if(keep){focusFirst(keep);S.preview=null}
+}
+
+/* Optional tutorial: learn the parts of a field by tapping them, then one practice question. */
+function tutorial(step=0){
+  if(step===0){S.area={bg:'dojo'};S.foe=foeFrames(dummy);S.foeFx=S.heroFx=null;S.nums=[];B=null;screen('battle');over.innerHTML='<div class="plate">Training dojo</div>'}
+  const bk=BOOKS.find(b=>b.k==='silent'),line=(tag,[ind,parts])=>field(tag,ind,parts),T='245';
+  const rec=[['100',bk.m],['245',bk.t],['264',['_1',bk.p]]];
+  const anatomy=`<div class="mf"><button class="tagno tap" data-x="tag">245</button><button class="ind tap" data-x="ind" aria-label="Indicators 1 and 0"><i>1</i><i>0</i></button><span class="txt">${bk.t[1].map(p=>`<button class="tap" data-x="${p[0]}">${code(p[0])}${esc(pj(p))}</button>`).join(' ')}</span></div>`;
+  const STEPS=[
+   {say:'A catalog record is a stack of fields. Each field is one line, and each line tells one thing about a book.',ask:'Tap the field that gives the title.',card:`<div class="rec">${rec.map(([g,f])=>`<button class="tap" data-x="${g}">${line(g,f)}</button>`).join('')}</div>`,ans:T,
+    good:'Yes. That line is field 245, the title statement.',bad:'Look for the line with Silent spring in it.'},
+   {say:'Every field starts with a tag: three digits that say what kind of information follows. 100 is a person, 245 a title, 264 the publisher.',ask:'Tap the tag.',card:anatomy,ans:'tag',good:'Yes. Learn the tags and you can read any record.',bad:'The tag is the three-digit number at the start.'},
+   {say:'Inside a field, red seals mark the subfields. Each one holds a smaller piece: here $a is the title and $c is who made the book.',ask:'Tap the subfield that names Rachel Carson.',card:anatomy,ans:'c',good:'Yes. $c is the statement of responsibility.',bad:'Find the red seal in front of her name.'},
+   {say:'The two small boxes are indicators. They are instructions to the catalog, such as how many characters to skip when sorting "The". An underscore means blank.',ask:'Tap the indicators.',card:anatomy,ans:'ind',good:'Yes. They are the hardest part, so you will meet them last.',bad:'They sit between the tag and the first red seal.'},
+   {say:'In battle, each right answer is a sword stroke, and quick answers hit harder. A wrong one costs you HP. Try it on the dummy.',ask:'Which field tells you who published a book, and when?',opts:[['100','the person who created it'],['245','the title'],['264','place, publisher and date']],ans:'264',good:'A clean cut! In each area you face whole fields first, then subfields, then indicators, and then the boss.',bad:'The publisher was on the line that began with 264.'}];
+  const s=STEPS[step],end=step===STEPS.length-1;
+  panel.innerHTML=`<div class="qhead"><span>LESSON ${step+1} OF ${STEPS.length}</span><span style="flex:1"></span><button class="btn sm" id="skip" style="font:16px var(--body)">Skip tutorial</button></div>
+   <p>${sfs(s.say)}</p>${s.card?card(s.card):''}<p class="gold" style="margin-top:8px">${s.ask}</p>${s.opts?`<div class="opts">${s.opts.map(([v,n])=>`<button class="btn" data-x="${v}"><span>${v} <span class="dim">${n}</span></span></button>`).join('')}</div>`:''}<div id="fb" aria-live="polite"></div>`;
+  $('#skip').onclick=()=>map();
+  let done=false;
+  on('[data-x]',e=>{if(done)return;const fb=$('#fb'),now=performance.now();
+    if(e.dataset.x!==s.ans){fb.className='fb bad';fb.innerHTML=`<div>${sfs(s.bad)}</div>`;return}
+    done=true;S.heroFx={k:'atk',t:now,d:620};S.foeFx=end?{k:'die',t:now+350,d:900}:{k:'hit',t:now+230,d:420};SFX.ok();
+    fb.className='fb';fb.innerHTML=`<div><b>${sfs(s.good)}</b></div><button class="btn red" id="cont">${end?'Start the journey':'Continue'}</button>`;
+    $('#cont').onclick=()=>end?map():tutorial(step+1);$('#cont').focus({preventScroll:true});fb.scrollIntoView({block:'nearest'})});
+}
+
+/* ==========================================================================
+   9. BATTLE
+   ========================================================================== */
+let B=null;
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function battle(a,boss,level=0){
+  const v=a.foes[level],L=LEVELS[level];
+  S.area=a;S.foe=foeFrames(a.foe,boss?{boss:1,col:a.bossCol}:v);S.foeFx=S.heroFx=null;S.nums=[];
+  B={a,boss,name:boss?a.boss:v.n,level,hp:boss?a.bhp:Math.round(a.hp*L.pow),max:boss?a.bhp:Math.round(a.hp*L.pow),combo:0,n:0,ward:G.gear.charm==='ward',recent:[],right:0,asked:0};
+  screen('battle');plate();nextQ();scrollTo(0,0);
+}
+function plate(){over.innerHTML=`<div class="plate">${B.name}<br>${bar(B.hp,B.max)}</div>`}
+/* Weighted choice. Weak and never-seen skills (tag + question type) weigh more; missed
+   questions weigh more; most turns ask the level's main type, and the rest
+   review easier types or weak skills from other open areas. */
+function pickQ(){
+  const a=B.a;let src;
+  if(B.boss&&B.n%2===0)src=BUILDS.filter(q=>q.area===a.id);
+  else{const mix=B.boss?['tag','sub','ind']:LEVELS[B.level].mix,fits=q=>mix.includes(q.type);
+    src=ITEMS.filter(q=>q.area===a.id&&fits(q));
+    const main=src.filter(q=>q.type===mix[0]),weak=ITEMS.filter(q=>q.area!==a.id&&unlocked(q.area)&&fits(q)&&cx(q.skill).s>=2&&mast(q.skill)<.5);
+    if(!B.boss&&Math.random()<.7)src=main;
+    else if(weak.length&&Math.random()<.6)src=weak;
+    else if(a.mix&&Math.random()<.25)src=ITEMS.filter(q=>a.mix.includes(q.tag)&&fits(q))}
+  const rec=B.recent.slice(-(B.boss?6:8)),ok=src.filter(q=>!rec.includes(q.id));if(ok.length)src=ok;
+  const count={};src.forEach(q=>count[q.skill]=(count[q.skill]||0)+1);
+  const wt=src.map(q=>(1.15-mast(q.skill))*(cx(q.skill).s?1:2)*(G.missed[q.id]?3:1)/(q.type==='build'?1:count[q.skill]));
+  let x=Math.random()*wt.reduce((s,w)=>s+w,0),i=0;while(i<src.length-1&&(x-=wt[i])>0)i++;return src[i];
+}
+function nextQ(){
+  const q=pickQ();B.q=q;B.n++;B.recent.push(q.id);B.done=false;B.t0=performance.now();B.win=q.type==='build'?50000:12000;
+  const head=`<div class="qhead"><span>${TYPE[q.type].toUpperCase()}${q.type==='tag'?'':' '+q.tag}</span>${B.combo>1?`<span class="gold">COMBO ${B.combo}</span>`:''}<span class="incense" title="Speed bonus"><i id="inc"></i></span><button class="btn sm" id="flee" style="font:16px var(--body)">Retreat</button></div>`;
+  if(q.type==='build')buildUI(q,head);else choiceUI(q,head);
+  $('#flee').onclick=()=>map(B.a.id);tickInc();
+}
+function tickInc(){const id=B.t0,step=()=>{if(!B||B.done||B.t0!==id)return;const e=$('#inc');if(!e)return;e.style.width=Math.max(0,100-(performance.now()-B.t0)/B.win*100)+'%';setTimeout(step,200)};step()}
+function choiceUI(q,head){setStage('crop');
+  let wrong=q.choose?q.choose():shuffle(q.opts.filter(o=>o!==q.ans)).slice(0,q.type==='ind'?4:3);
+  if(G.gear.charm==='insight'&&wrong.length>1)wrong=wrong.slice(1);
+  const ops=[q.ans,...wrong],arr=q.type==='ind'?ops.sort():shuffle(ops),hint=mast(q.skill)<.6,lab=o=>q.show?(q.type==='sub'?code(o):q.show(o)):o;
+  panel.innerHTML=`${head}<p>${esc(q.ask)}</p>${q.card}<div class="opts ${q.fields?'fields':''}">${arr.map((o,i)=>`<button class="btn" data-v="${esc(o)}"><kbd>${i+1}</kbd><span${q.fields?' style="flex:1"':''}>${q.fields||q.wide?lab(o):`<span class="val">${lab(o)}</span>`}${hint&&q.name(o)?` <span class="dim">${q.name(o)}</span>`:''}</span></button>`).join('')}</div><div id="fb" aria-live="polite"></div>`;
+  const pick=b=>{if(B.done)return;const ok=b.dataset.v===q.ans,nm=(q.type==='tag'||q.type==='sub')&&q.name(q.ans);
+    panel.querySelectorAll('.opts .btn').forEach(x=>{x.disabled=true;x.classList.add(x.dataset.v===q.ans?'right':x===b?'wrong':'faded')});
+    resolve(ok,`${ok?'':`<b>The answer is ${esc(q.said||(q.wide?q.tag:q.show?q.show(q.ans):q.ans))}${nm?` (${nm.toLowerCase()})`:''}.</b> `}${sfs(q.why)}`)};
+  on('.opts .btn',pick);
+  keyHandler=e=>{const b=panel.querySelectorAll('.opts .btn')[+e.key-1];if(b&&!B.done)pick(b)};
+}
+const goalOf=q=>q.parts.flatMap(p=>['$'+p[0],p[1],...(p[2]?[p[2]]:[])]);
+function buildUI(q,head){
+  keyHandler=null;setStage('small',card(`<small>${q.src}</small>`,'src'));
+  const codes=q.parts.map(p=>'$'+p[0]),puncs=q.parts.map(p=>p[2]).filter(Boolean),txt=q.parts.map(p=>p[1]);
+  const dc=shuffle(['$a','$b','$c','$d','$e'].filter(c=>!codes.includes(c))).slice(0,2),dp=shuffle([':','/',',',';','.'].filter(c=>!puncs.includes(c))).slice(0,2);
+  const goal=goalOf(q);
+  const tiles=[...shuffle([...codes,...dc]).map(v=>({v,c:'code'})),...shuffle(txt).map(v=>({v,c:'text'})),...shuffle([...puncs,...dp]).map(v=>({v,c:'punc'}))];
+  let placed=[],ind=['?','?'];
+  const vals=['?','_','0','1','2','3','4'],nm={':':'colon','/':'slash',',':'comma',';':'semicolon','.':'period'};
+  panel.innerHTML=`${head}<p>Forge field ${q.tag}. Set both indicators, then add tiles in order, with punctuation.</p>
+  <div class="card build"><div class="mf"><span class="tagno">${q.tag}</span><span class="ind">${[0,1].map(i=>`<select data-k="${i}" aria-label="${i?'Second':'First'} indicator">${vals.map(v=>`<option>${v}</option>`).join('')}</select>`).join('')}</span><span id="line" class="tray txt" style="margin:0"></span></div></div>
+  <div id="work">${['code','text','punc'].map(c=>`<div class="tray">${tiles.map((t,i)=>t.c===c?`<button class="tile ${c}" data-t="${i}" ${nm[t.v]?`aria-label="${nm[t.v]}"`:''}>${esc(t.v)}</button>`:'').join('')}</div>`).join('')}
+  <div class="row"><button class="btn red" id="strike">Strike with this field</button><button class="btn sm" id="undo">Undo</button><button class="btn sm" id="clear">Clear</button><span id="warn" class="dim" aria-live="polite"></span></div></div><div id="fb" aria-live="polite"></div>`;
+  const ren=()=>{$('#line').innerHTML=placed.length?placed.map((t,i)=>`<button class="tile ${tiles[t].c}" data-p="${i}" title="Remove">${esc(tiles[t].v)}</button>`).join(''):'<small>(add tiles here)</small>';
+    panel.querySelectorAll('[data-t]').forEach(b=>b.disabled=placed.includes(+b.dataset.t));
+    on('[data-p]',b=>{if(B.done)return;placed.splice(+b.dataset.p,1);ren()})};
+  on('[data-t]',b=>{placed.push(+b.dataset.t);ren()});
+  panel.querySelectorAll('select').forEach(s=>s.onchange=()=>ind[+s.dataset.k]=s.value);
+  $('#undo').onclick=()=>{placed.pop();ren()};$('#clear').onclick=()=>{placed=[];ren()};
+  $('#strike').onclick=()=>{if(B.done)return;
+    if(ind.includes('?')){$('#warn').textContent='Choose both indicators first. Use _ for blank.';return}
+    if(!placed.length){$('#warn').textContent='Add some tiles first.';return}
+    const got=placed.map(i=>tiles[i].v),errs=[];
+    [0,1].forEach(i=>{if(ind[i]!==q.ind[i])errs.push(`the ${i?'second':'first'} indicator should be ${q.ind[i]}, not ${ind[i]}`)});
+    for(let i=0;i<Math.max(got.length,goal.length);i++)if(got[i]!==goal[i]){
+      const w=s=>`<q>${esc(s)}</q>`,after=i?` after ${w(goal[i-1])}`:'';
+      errs.push(goal[i]===undefined?`nothing should come after ${w(goal[i-1])}`:got[i]===undefined?`${w(goal[i])} is missing at the end`:`${w(goal[i])} should come${after||' first'}, not ${w(got[i])}`);break}
+    const ok=!errs.length;$('#work').remove();panel.querySelectorAll('select,[data-p]').forEach(e=>e.disabled=true);
+    resolve(ok,(ok?'':`<b>Not quite: ${errs.join('; ')}.</b>`)+`<span class="scroll" style="display:block;border-width:4px 0;padding:6px 10px;margin:6px 0">${field(q.tag,q.ind,q.parts)}</span>${sfs(q.why)}`)};
+  ren();
+}
+/* Apply the result of an answer: mastery, damage, animation, explanation. */
+function resolve(ok,why){
+  const q=B.q,now=performance.now(),left=Math.max(0,1-(now-B.t0)/B.win);B.done=true;B.asked++;
+  const c=G.codex[q.skill]||(G.codex[q.skill]={s:0,r:0,m:0});c.s++;c.m+=((ok?1:0)-c.m)*.25;
+  let line;
+  if(ok){c.r++;B.right++;B.combo++;G.best=Math.max(G.best,B.combo);if(G.missed[q.id]&&--G.missed[q.id]<=0)delete G.missed[q.id];
+    const dmg=Math.round(atk()*(1+Math.min(B.combo-1,8)*.08)*(1+left*.4)*(q.type==='build'?1.8:1));B.hp=Math.max(0,B.hp-dmg);
+    S.heroFx={k:'atk',t:now,d:620};S.foeFx=B.hp?{k:'hit',t:now+230,d:420}:{k:'die',t:now+350,d:900};S.nums.push({txt:String(dmg),x:236,y:B.boss?70:96,t:now+260,c:'Y'});SFX.ok();
+    line=`<b>Hit for ${dmg}${left>.05?', with a speed bonus':''}.</b> `;
+  }else{G.missed[q.id]=Math.min(3,(G.missed[q.id]||0)+1);B.combo=0;
+    let dmg=Math.max(2,(B.boss?B.a.batk:B.a.atk)-def());
+    if(B.ward){B.ward=false;dmg=0}
+    G.hp=Math.max(0,G.hp-dmg);S.foeFx={k:'atk',t:now,d:520};S.heroFx=G.hp?{k:'hurt',t:now+200,d:450}:{k:'down',t:now+200,d:99999};S.nums.push({txt:String(dmg),x:84,y:104,t:now+240,c:'o'});SFX.bad();
+    line=dmg?`You lose ${dmg} HP. `:'Your omamori blocks the blow. ';}
+  save();plate();renderHud();
+  const fb=$('#fb'),t0=now;fb.className='fb '+(ok?'':'bad');fb.innerHTML=`<div>${line}${why}</div><button class="btn red" id="cont">Continue <span class="key">Enter</span></button>`;
+  let gone=false;const go=()=>{if(gone||performance.now()-t0<250)return;gone=true;keyHandler=null;if(B.hp<=0)victory();else if(G.hp<=0)defeat();else nextQ()};
+  $('#cont').onclick=go;$('#cont').focus({preventScroll:true});fb.scrollIntoView({block:'nearest'});
+}
+function victory(){setStage('crop');
+  const a=B.a,p=prog(a.id),first=B.boss&&!p.boss,ch=G.gear.charm,flawless=B.right===B.asked;
+  const xp=Math.round((B.boss?a.bxp:a.xp*LEVELS[B.level].pay)*(ch==='study'?1.25:1)),mon=Math.round((B.boss?a.bmon:a.mon*LEVELS[B.level].pay)*(ch==='fortune'?1.3:1)+(flawless?8:0));
+  G.gold+=mon;G.xp+=xp;let up=0;while(G.xp>=need()){G.xp-=need();G.lv++;up++}
+  G.hp=up?maxHp():Math.min(maxHp(),G.hp+Math.round(maxHp()*.2));
+  const was=[1,2,3].map(l=>opened(a.id,l));if(B.boss)p.boss=true;else{p.wins++;p.lv[B.level]++}
+  const up2=B.boss?-1:[1,2,3].findIndex((l,i)=>!was[i]&&opened(a.id,l)),nextLv=up2>=0&&up2<2?up2+1:B.level,bossOpen=opened(a.id,3)&&!p.boss;save();renderHud();(first?SFX.stamp:SFX.win)();
+  const nx=AREAS[AREAS.indexOf(a)+1];
+  panel.innerHTML=`<div class="row">${B.boss?`<div class="seal big">${a.kanji}</div>`:''}<div style="flex:1"><h2>${B.name} is defeated</h2><p>You earn ${xp} XP and ${mon} mon${flawless?', with a flawless bonus':''}. You answered ${B.right} of ${B.asked} correctly.</p>
+   ${up?`<p class="gold">You reach level ${G.lv}. Your attack and HP rise, and your wounds close.</p>`:''}
+   ${first?`<p class="gold">A new seal marks your stamp book. ${nx.foe?`The road to ${nx.name} is open.`:'The scattered titles are whole again. More roads open in the next chapter.'}</p>`:''}
+   ${up2>=0&&up2<2?`<p class="gold">You are ready for harder foes: ${LEVELS[nextLv].n.toLowerCase()}.</p>`:''}
+   ${up2===2?`<p class="gold">${a.boss} has noticed you and waits for your challenge.</p>`:''}</div></div>
+   <div class="row top">${!B.boss&&bossOpen?`<button class="btn red" id="bs">Face the boss</button>`:''}${B.boss?'':`<button class="btn ${bossOpen?'':'red'}" id="again">Next battle: ${LEVELS[nextLv].n}</button>`}<button class="btn" id="mp">Return to map</button>${first?`<button class="btn" id="st">See the stamp book</button>`:''}</div>`;
+  if($('#again'))$('#again').onclick=()=>battle(a,false,nextLv);if($('#bs'))$('#bs').onclick=()=>battle(a,true);if($('#st'))$('#st').onclick=stamps;
+  $('#mp').onclick=()=>map(first&&nx.foe?nx.id:a.id);focusFirst(up2===2?'#bs':'#again','#mp');
+}
+function defeat(){setStage('crop');
+  const loss=Math.floor(G.gold*.1);G.gold-=loss;G.hp=maxHp();save();renderHud();
+  panel.innerHTML=`<h2>You fall, but do not fail</h2><p>A shrine keeper carries you home and tends your wounds. You lose ${loss} mon, and keep your XP and wins.</p><div class="row top"><button class="btn red" id="mp">Return to map</button><button class="btn" id="ln">Study the scroll</button></div>`;
+  $('#mp').onclick=()=>map(B.a.id);$('#ln').onclick=()=>lesson(B.a,()=>map(B.a.id));focusFirst('#mp');
+}
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/SELECT|INPUT/.test(e.target.tagName))return;if(keyHandler)keyHandler(e)});
+title();requestAnimationFrame(draw);
+</script>
+</body>
+</html>
